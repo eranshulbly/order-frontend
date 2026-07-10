@@ -74,6 +74,16 @@ flutter run -d chrome --dart-define=API_BASE_URL=http://192.168.1.10:8000
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
+### Dev auto-login (optional)
+
+For screenshots / quick iteration you can have the app skip the login screen and
+authenticate automatically. It's inert unless the define is set, so production
+builds are unaffected:
+
+```bash
+flutter run -d chrome --dart-define=DEV_LOGIN=admin:admin
+```
+
 ## Building for release
 
 ```bash

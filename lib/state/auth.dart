@@ -27,6 +27,11 @@ class AuthState {
 
 const _kTokenKey = 'wms_access_token';
 
+/// Dev convenience: when built with --dart-define=DEV_LOGIN=user:pass, a fresh
+/// (token-less) session auto-authenticates with those credentials. Empty in
+/// normal builds, so production is unaffected.
+const _devLogin = String.fromEnvironment('DEV_LOGIN');
+
 final _storage = const FlutterSecureStorage();
 
 /// Holds the session. On construction it restores any persisted token and
@@ -53,6 +58,13 @@ class AuthNotifier extends Notifier<AuthState> {
       token = null;
     }
     if (token == null) {
+      if (_devLogin.contains(':')) {
+        final i = _devLogin.indexOf(':');
+        try {
+          await login(_devLogin.substring(0, i), _devLogin.substring(i + 1));
+          return;
+        } catch (_) {/* fall through to logged out */}
+      }
       state = AuthState.loggedOut;
       return;
     }
