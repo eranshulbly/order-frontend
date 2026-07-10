@@ -102,6 +102,7 @@ class _LineDraft {
 class _NewOrderDialogState extends ConsumerState<_NewOrderDialog> {
   int? _dealerId;
   int? _warehouseId;
+  DateTime? _deliveryDate;
   final _notes = TextEditingController();
   final List<_LineDraft> _lines = [_LineDraft()];
   bool _busy = false;
@@ -140,6 +141,7 @@ class _NewOrderDialogState extends ConsumerState<_NewOrderDialog> {
       await ref.read(ordersRepoProvider).create(
             dealerId: _dealerId!,
             warehouseId: _warehouseId,
+            expectedDeliveryDate: _deliveryDate,
             notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
             items: items,
           );
@@ -155,119 +157,299 @@ class _NewOrderDialogState extends ConsumerState<_NewOrderDialog> {
     }
   }
 
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _deliveryDate ?? now,
+      firstDate: now,
+      lastDate: DateTime(now.year + 2),
+    );
+    if (picked != null) setState(() => _deliveryDate = picked);
+  }
+
+  // Running totals shown in the items header.
+  int get _lineCount => _lines.where((l) => l.skuId != null).length;
+  int get _totalUnits => _lines.fold(0, (sum, l) {
+        if (l.skuId == null) return sum;
+        return sum + (int.tryParse(l.qty.text) ?? 0);
+      });
+
   @override
   Widget build(BuildContext context) {
-    final dealers = ref.watch(dealersProvider).value ?? const [];
-    final warehouses = ref.watch(warehousesProvider).value ?? const [];
-    final skus =
-        (ref.watch(skusProvider).value ?? const <Sku>[]).where((s) => s.isActive).toList();
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 820;
 
-    return AlertDialog(
-      title: const Text('New order'),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<int>(
-                initialValue: _dealerId,
-                decoration: const InputDecoration(labelText: 'Dealer'),
-                items: [
-                  for (final d in dealers)
-                    DropdownMenuItem(value: d.dealerId, child: Text(d.name)),
-                ],
-                onChanged: (v) => setState(() => _dealerId = v),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int?>(
-                initialValue: _warehouseId,
-                decoration: const InputDecoration(labelText: 'Warehouse (optional)'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('None')),
-                  for (final w in warehouses)
-                    DropdownMenuItem(value: w.warehouseId, child: Text(w.name)),
-                ],
-                onChanged: (v) => setState(() => _warehouseId = v),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _notes,
-                decoration: const InputDecoration(labelText: 'Notes (optional)'),
-              ),
-              const SizedBox(height: 16),
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text('ITEMS',
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF6B7280),
-                        letterSpacing: 0.4)),
-              ),
-              const SizedBox(height: 8),
-              for (final line in _lines)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          initialValue: line.skuId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Product'),
-                          items: [
-                            for (final s in skus)
-                              DropdownMenuItem(value: s.skuId, child: Text(s.name)),
-                          ],
-                          onChanged: (v) => setState(() => line.skuId = v),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 80,
-                        child: TextField(
-                          controller: line.qty,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Qty'),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close, color: AppTheme.red),
-                        onPressed: _lines.length == 1
-                            ? null
-                            : () => setState(() => _lines.remove(line)),
-                      ),
-                    ],
-                  ),
-                ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _lines.add(_LineDraft())),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add item'),
+    if (!wide) {
+      // Phones: a full-screen page, single scrolling column.
+      return Dialog.fullscreen(
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            ),
+            title: const Text('New order'),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: _busy ? _spinner() : const Text('Create'),
                 ),
               ),
             ],
           ),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              ..._detailsFields(),
+              const SizedBox(height: 20),
+              _itemsHeader(),
+              const SizedBox(height: 8),
+              ..._itemRows(),
+              _addItemButton(),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Wide screens: a large two-pane dialog. Details stay fixed on the left;
+    // only the items list on the right scrolls.
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: (size.width - 48).clamp(0.0, 1040.0),
+        height: (size.height - 48).clamp(0.0, 720.0),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 12, 18),
+              child: Row(
+                children: [
+                  const Text('New order',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Left: order details.
+                  SizedBox(
+                    width: 340,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _detailsFields(),
+                      ),
+                    ),
+                  ),
+                  const VerticalDivider(width: 1),
+                  // Right: line items (own scroll area).
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _itemsHeader(),
+                          const SizedBox(height: 12),
+                          Expanded(
+                            child: ListView(
+                              children: [
+                                ..._itemRows(),
+                                const SizedBox(height: 4),
+                                _addItemButton(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _busy ? null : _save,
+                    child: _busy ? _spinner() : const Text('Create order'),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancel')),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: _busy
-              ? const SizedBox(
-                  width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Create order'),
+    );
+  }
+
+  Widget _spinner() => const SizedBox(
+      width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white));
+
+  // Order-detail fields (dealer, warehouse, delivery date, notes), shared by
+  // both layouts.
+  List<Widget> _detailsFields() {
+    final dealers = ref.watch(dealersProvider).value ?? const [];
+    final warehouses = ref.watch(warehousesProvider).value ?? const [];
+    return [
+      DropdownButtonFormField<int>(
+        initialValue: _dealerId,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Dealer'),
+        items: [
+          for (final d in dealers) DropdownMenuItem(value: d.dealerId, child: Text(d.name)),
+        ],
+        onChanged: (v) => setState(() => _dealerId = v),
+      ),
+      const SizedBox(height: 14),
+      DropdownButtonFormField<int?>(
+        initialValue: _warehouseId,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Warehouse (optional)'),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('None')),
+          for (final w in warehouses)
+            DropdownMenuItem(value: w.warehouseId, child: Text(w.name)),
+        ],
+        onChanged: (v) => setState(() => _warehouseId = v),
+      ),
+      const SizedBox(height: 14),
+      InkWell(
+        onTap: _pickDate,
+        borderRadius: BorderRadius.circular(9),
+        child: InputDecorator(
+          decoration: const InputDecoration(labelText: 'Expected delivery (optional)'),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _deliveryDate == null ? 'Select a date' : Fmt.date(_deliveryDate),
+                  style: TextStyle(
+                      color: _deliveryDate == null ? const Color(0xFF9AA0AA) : null),
+                ),
+              ),
+              if (_deliveryDate != null)
+                InkWell(
+                  onTap: () => setState(() => _deliveryDate = null),
+                  child: const Icon(Icons.clear, size: 18, color: Color(0xFF6B7280)),
+                )
+              else
+                const Icon(Icons.calendar_today_outlined,
+                    size: 18, color: Color(0xFF6B7280)),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 14),
+      TextField(
+        controller: _notes,
+        minLines: 3,
+        maxLines: 5,
+        decoration: const InputDecoration(
+          labelText: 'Notes (optional)',
+          alignLabelWithHint: true,
+        ),
+      ),
+    ];
+  }
+
+  Widget _itemsHeader() {
+    return Row(
+      children: [
+        const Text('ITEMS',
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF6B7280),
+                letterSpacing: 0.4)),
+        const Spacer(),
+        Text(
+          '$_lineCount ${_lineCount == 1 ? 'item' : 'items'} · ${Fmt.number(_totalUnits)} units',
+          style: const TextStyle(color: Color(0xFF6B7280), fontSize: 12),
         ),
       ],
     );
   }
+
+  List<Widget> _itemRows() {
+    final skus =
+        (ref.watch(skusProvider).value ?? const <Sku>[]).where((s) => s.isActive).toList();
+    return [
+      for (final line in _lines)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<int>(
+                  initialValue: line.skuId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Product'),
+                  items: [
+                    for (final s in skus)
+                      DropdownMenuItem(
+                        value: s.skuId,
+                        child: Text('${s.name}  ·  ${s.skuCode}',
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => line.skuId = v),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 96,
+                child: TextField(
+                  controller: line.qty,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.right,
+                  onChanged: (_) => setState(() {}), // refresh the units total
+                  decoration: const InputDecoration(labelText: 'Qty'),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove',
+                icon: const Icon(Icons.close, color: AppTheme.red),
+                onPressed: _lines.length == 1
+                    ? null
+                    : () => setState(() => _lines.remove(line)),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Widget _addItemButton() => Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(() => _lines.add(_LineDraft())),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('Add item'),
+        ),
+      );
 }
 
 // ---------------------------------------------------------------------------
