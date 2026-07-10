@@ -1,5 +1,6 @@
 /// Dart mirrors of the backend Pydantic response schemas. Field names match the
 /// JSON keys exactly (snake_case) so `fromJson` is a direct map read.
+library;
 
 double? _toDouble(dynamic v) {
   if (v == null) return null;

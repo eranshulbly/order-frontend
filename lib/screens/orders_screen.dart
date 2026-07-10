@@ -392,7 +392,7 @@ class _OrderDetailDialog extends ConsumerWidget {
               style: TextButton.styleFrom(foregroundColor: AppTheme.red),
               onPressed: () async {
                 final reason = await _promptReason(context, 'Reason for rejection');
-                if (reason == null) return;
+                if (reason == null || !context.mounted) return;
                 await _act(context, ref, () => repo.reject(o.orderId, reason),
                     'Order rejected');
               },
@@ -418,7 +418,7 @@ class _OrderDetailDialog extends ConsumerWidget {
             TextButton(
               onPressed: () async {
                 final ok = await _confirm(context, 'Cancel this order?');
-                if (!ok) return;
+                if (!ok || !context.mounted) return;
                 await _act(context, ref, () => repo.cancel(o.orderId, null),
                     'Order cancelled');
               },

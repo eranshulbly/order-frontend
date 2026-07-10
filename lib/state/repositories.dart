@@ -16,7 +16,7 @@ class OrdersRepo {
   Future<List<OrderListItem>> list({String? status}) => guard(() async {
         final res = await _dio.get<List<dynamic>>(
           '/orders/list',
-          queryParameters: {if (status != null) 'status': status},
+          queryParameters: {'status': ?status},
         );
         return res.data!.map((e) => OrderListItem.fromJson(e)).toList();
       });

@@ -16,7 +16,7 @@ import 'state/auth.dart';
 /// Bridges Riverpod auth changes into a Listenable go_router can refresh on.
 class _AuthRefresh extends ChangeNotifier {
   _AuthRefresh(Ref ref) {
-    ref.listen(authProvider, (_, __) => notifyListeners());
+    ref.listen(authProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -51,29 +51,29 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
-      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+      GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(
-            routes: [GoRoute(path: '/overview', builder: (_, __) => const OverviewScreen())],
+            routes: [GoRoute(path: '/overview', builder: (_, _) => const OverviewScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/orders', builder: (_, __) => const OrdersScreen())],
+            routes: [GoRoute(path: '/orders', builder: (_, _) => const OrdersScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/stock', builder: (_, __) => const StockScreen())],
+            routes: [GoRoute(path: '/stock', builder: (_, _) => const StockScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/products', builder: (_, __) => const ProductsScreen())],
+            routes: [GoRoute(path: '/products', builder: (_, _) => const ProductsScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/dealers', builder: (_, __) => const DealersScreen())],
+            routes: [GoRoute(path: '/dealers', builder: (_, _) => const DealersScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/warehouses', builder: (_, __) => const WarehousesScreen())],
+            routes: [GoRoute(path: '/warehouses', builder: (_, _) => const WarehousesScreen())],
           ),
         ],
       ),
