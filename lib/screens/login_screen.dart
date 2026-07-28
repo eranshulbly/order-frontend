@@ -16,6 +16,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _password = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _busy = false;
+  bool _showPassword = false;
   String? _error;
 
   @override
@@ -71,14 +72,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               borderRadius: BorderRadius.circular(9),
                             ),
                             alignment: Alignment.center,
-                            child: const Text('E',
+                            child: const Text('O',
                                 style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 18)),
                           ),
                           const SizedBox(width: 10),
-                          const Text('Ebco Distribution',
+                          const Text('OrderHub',
                               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
                         ],
                       ),
@@ -96,8 +97,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 14),
                       TextFormField(
                         controller: _password,
-                        decoration: const InputDecoration(labelText: 'Password'),
-                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          suffixIcon: IconButton(
+                            icon: Icon(_showPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined),
+                            tooltip: _showPassword ? 'Hide password' : 'Show password',
+                            onPressed: () =>
+                                setState(() => _showPassword = !_showPassword),
+                          ),
+                        ),
+                        obscureText: !_showPassword,
                         onFieldSubmitted: (_) => _submit(),
                         validator: (v) =>
                             (v == null || v.isEmpty) ? 'Enter a password' : null,

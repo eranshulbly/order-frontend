@@ -18,10 +18,9 @@ migrate_working_dir/
 *.iws
 .idea/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# VS Code — machine-local editor settings. Un-ignore specific files with
+# `!.vscode/launch.json` if a shared run config is ever needed.
+.vscode/
 
 # Flutter/Dart/Pub related
 **/doc/api/
@@ -43,3 +42,43 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Secrets & environment — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+*.keystore
+*.jks
+key.properties
+android/key.properties
+android/local.properties
+ios/Flutter/flutter_export_environment.sh
+
+# Release artifacts
+*.apk
+*.aab
+*.ipa
+*.app.zip
+/dist/
+
+# Test output
+/test/failures/
+**/failures/
+*.lcov
+
+# OS / editor junk
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*~
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Tooling caches
+.fvm/
+.claude/settings.local.json

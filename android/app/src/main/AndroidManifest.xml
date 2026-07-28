@@ -1,8 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for the app to reach the WMS API. Debug/profile manifests add
+         this automatically, but release builds need it declared here. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Orders record where the rep was standing when they were raised. FINE is
+         requested for accuracy; COARSE lets the OS fall back to network location
+         when the user grants only approximate access. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+
     <application
-        android:label="wms_v2_frontend"
+        android:label="OrderHub"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
             android:exported="true"

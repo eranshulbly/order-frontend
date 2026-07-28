@@ -6,6 +6,11 @@ class AppTheme {
   static const Color primary = Color(0xFF4338CA);
   static const Color canvas = Color(0xFFF4F5F8);
 
+  /// Shared content padding so text fields, dropdowns and the date box all end
+  /// up the same height.
+  static const EdgeInsets fieldPadding =
+      EdgeInsets.symmetric(horizontal: 12, vertical: 14);
+
   // Status accent colors (badges).
   static const Color green = Color(0xFF128A5B);
   static const Color amber = Color(0xFFB7791F);

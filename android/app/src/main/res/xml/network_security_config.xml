@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The WMS API is served over plain HTTP on the local network for now, and
+  Android blocks cleartext by default (API 28+). Rather than switching cleartext
+  on globally, it is permitted only for the hosts we actually talk to:
+
+    192.168.0.139 — the dev machine on the office/home Wi-Fi
+    10.0.2.2      — the host loopback as seen from the Android emulator
+    localhost     — on-device testing
+
+  Everything else still requires HTTPS. When the API moves behind a real
+  hostname with TLS, delete this file and the manifest's
+  android:networkSecurityConfig attribute.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.0.139</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

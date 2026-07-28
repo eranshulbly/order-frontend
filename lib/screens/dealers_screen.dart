@@ -41,7 +41,7 @@ class DealersScreen extends ConsumerWidget {
                           for (final d in dealers) ...[
                             ListTile(
                               title: Text(d.name),
-                              subtitle: Text('${d.dealerCode} · ${d.town ?? '—'}'),
+                              subtitle: Text('${d.displayCode} · ${d.town ?? '—'}'),
                               trailing: StatusBadge(d.status),
                             ),
                             if (d != dealers.last) const Divider(height: 1),

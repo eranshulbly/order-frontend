@@ -3,32 +3,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'screens/app_shell.dart';
-import 'screens/dealers_screen.dart';
+import 'screens/checkin_screen.dart';
+import 'screens/dealer_session_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/orders_screen.dart';
-import 'screens/overview_screen.dart';
-import 'screens/products_screen.dart';
+import 'screens/sales_home_screen.dart';
 import 'screens/splash_screen.dart';
-import 'screens/stock_screen.dart';
-import 'screens/warehouses_screen.dart';
 import 'state/auth.dart';
+import 'state/visit.dart';
 
-/// Bridges Riverpod auth changes into a Listenable go_router can refresh on.
+/// Bridges Riverpod auth AND visit changes into a Listenable go_router can
+/// refresh on, so check-in / check-out move the app between screens.
 class _AuthRefresh extends ChangeNotifier {
   _AuthRefresh(Ref ref) {
     ref.listen(authProvider, (_, _) => notifyListeners());
+    ref.listen(visitProvider, (_, _) => notifyListeners());
   }
 }
 
-/// The 6 top-level destinations, in nav order.
+/// The top-level destinations, in nav order. Orders is the whole app today;
+/// the shell hides its navigation while there is only one entry here.
 const tabs = [
-  (path: '/overview', label: 'Overview', icon: 'dashboard'),
   (path: '/orders', label: 'Orders', icon: 'receipt'),
-  (path: '/stock', label: 'Stock', icon: 'inventory'),
-  (path: '/products', label: 'Products', icon: 'sell'),
-  (path: '/dealers', label: 'Dealers', icon: 'handshake'),
-  (path: '/warehouses', label: 'Warehouses', icon: 'warehouse'),
 ];
+
+/// Where an authenticated user lands, and where stale deep links redirect to.
+const homePath = '/orders';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _AuthRefresh(ref);
@@ -46,34 +46,42 @@ final routerProvider = Provider<GoRouter>((ref) {
       final atLogin = loc == '/login';
       if (!auth.isAuthed) return atLogin ? null : '/login';
 
-      // Authed: bounce away from splash/login into the app.
-      if (atLogin || loc == '/splash') return '/overview';
+      // Field-sales reps get the cut-down order-taking app and nothing else.
+      // Their token has no order:read, so the full shell's screens would 403.
+      final salesOnly = auth.user?.isSalesOnly ?? false;
+      if (salesOnly) return loc == '/sales' ? null : '/sales';
+      if (loc == '/sales') return homePath;
+
+      // Salespeople work through the dealer check-in flow: not checked in →
+      // the check-in home; checked in → the dealer session. Admin/managers skip
+      // all this and go straight to the order book.
+      if (auth.user?.isSalesperson ?? false) {
+        final visit = ref.read(visitProvider);
+        if (visit.initializing) return loc == '/splash' ? null : '/splash';
+        if (!visit.isCheckedIn) return loc == '/checkin' ? null : '/checkin';
+        return loc == '/session' ? null : '/session';
+      }
+
+      // Authed admin: bounce away from splash/login/salesperson screens.
+      if (atLogin || loc == '/splash' || loc == '/checkin' || loc == '/session') {
+        return homePath;
+      }
+      // Retired tabs (/overview, /stock, ...) — send old links home.
+      if (!tabs.any((t) => t.path == loc)) return homePath;
       return null;
     },
     routes: [
       GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/sales', builder: (_, _) => const SalesHomeScreen()),
+      GoRoute(path: '/checkin', builder: (_, _) => const CheckInScreen()),
+      GoRoute(path: '/session', builder: (_, _) => const DealerSessionScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(
-            routes: [GoRoute(path: '/overview', builder: (_, _) => const OverviewScreen())],
-          ),
-          StatefulShellBranch(
             routes: [GoRoute(path: '/orders', builder: (_, _) => const OrdersScreen())],
-          ),
-          StatefulShellBranch(
-            routes: [GoRoute(path: '/stock', builder: (_, _) => const StockScreen())],
-          ),
-          StatefulShellBranch(
-            routes: [GoRoute(path: '/products', builder: (_, _) => const ProductsScreen())],
-          ),
-          StatefulShellBranch(
-            routes: [GoRoute(path: '/dealers', builder: (_, _) => const DealersScreen())],
-          ),
-          StatefulShellBranch(
-            routes: [GoRoute(path: '/warehouses', builder: (_, _) => const WarehousesScreen())],
           ),
         ],
       ),

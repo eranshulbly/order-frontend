@@ -3,9 +3,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme.dart';
 import 'router.dart';
+import 'state/auth.dart';
+import 'state/repositories.dart';
 
 void main() {
   runApp(const ProviderScope(child: WmsApp()));
+}
+
+/// Cached server data that belongs to whoever is signed in. All of it is
+/// company-scoped, so it must be dropped when the user changes — otherwise the
+/// next sign-in reuses the previous user's rows.
+void _invalidateSessionData(WidgetRef ref) {
+  ref.invalidate(ordersProvider);
+  ref.invalidate(ordersFilteredProvider);
+  ref.invalidate(skusProvider);
+  ref.invalidate(categoriesProvider);
+  ref.invalidate(warehousesProvider);
+  ref.invalidate(stockProvider);
+  ref.invalidate(dealersProvider);
+  ref.invalidate(companiesProvider);
 }
 
 class WmsApp extends ConsumerWidget {
@@ -14,8 +30,16 @@ class WmsApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+
+    // Riverpod caches FutureProvider results for the life of the process, so a
+    // logout/login inside one app run would otherwise keep serving the previous
+    // user's catalog, dealers and orders.
+    ref.listen(authProvider.select((s) => s.user?.userId), (prev, next) {
+      if (prev != next) _invalidateSessionData(ref);
+    });
+
     return MaterialApp.router(
-      title: 'Ebco Distribution — WMS',
+      title: 'OrderHub',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(),
       routerConfig: router,

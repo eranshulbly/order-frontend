@@ -10,12 +10,16 @@ class Fmt {
     decimalDigits: 2,
   );
   static final DateFormat _date = DateFormat('d MMM yyyy');
+  static final DateFormat _time = DateFormat('h:mm a');
 
   static String number(num? v) => v == null ? '—' : _int.format(v);
 
   static String money(num? v) => v == null ? '—' : _money.format(v);
 
   static String date(DateTime? v) => v == null ? '—' : _date.format(v.toLocal());
+
+  /// Local wall-clock time, e.g. "3:07 PM".
+  static String time(DateTime? v) => v == null ? '—' : _time.format(v.toLocal());
 
   /// "partially_fulfilled" -> "partially fulfilled"
   static String label(String? s) => (s ?? '').replaceAll('_', ' ');

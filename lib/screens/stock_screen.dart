@@ -56,9 +56,9 @@ class StockScreen extends ConsumerWidget {
                         children: [
                           for (final s in rows) ...[
                             ListTile(
-                              title: Text(skuMap[s.skuId]?.name ?? 'SKU #${s.skuId}'),
+                              title: Text(skuMap[s.skuCode]?.name ?? s.skuCode),
                               subtitle: Text(
-                                '${skuMap[s.skuId]?.skuCode ?? '#${s.skuId}'}'
+                                '${s.skuCode}'
                                 ' · ${whMap[s.warehouseId]?.name ?? 'WH #${s.warehouseId}'}',
                               ),
                               trailing: Text(
@@ -102,7 +102,7 @@ class _MovementDialog extends ConsumerStatefulWidget {
 
 class _MovementDialogState extends ConsumerState<_MovementDialog> {
   int? _warehouseId;
-  int? _skuId;
+  String? _skuCode;
   final _qty = TextEditingController();
   final _notes = TextEditingController();
   bool _busy = false;
@@ -121,7 +121,7 @@ class _MovementDialogState extends ConsumerState<_MovementDialog> {
   }
 
   Future<void> _save() async {
-    if (_warehouseId == null || _skuId == null) {
+    if (_warehouseId == null || _skuCode == null) {
       showSnack(context, 'Choose a warehouse and product', isError: true);
       return;
     }
@@ -136,10 +136,10 @@ class _MovementDialogState extends ConsumerState<_MovementDialog> {
       final notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
       if (widget.receive) {
         await repo.receiveStock(
-            warehouseId: _warehouseId!, skuId: _skuId!, quantity: qty, notes: notes);
+            warehouseId: _warehouseId!, skuCode: _skuCode!, quantity: qty, notes: notes);
       } else {
         await repo.adjustStock(
-            warehouseId: _warehouseId!, skuId: _skuId!, delta: qty, notes: notes);
+            warehouseId: _warehouseId!, skuCode: _skuCode!, delta: qty, notes: notes);
       }
       ref.invalidate(stockProvider);
       if (mounted) {
@@ -167,26 +167,28 @@ class _MovementDialogState extends ConsumerState<_MovementDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DropdownButtonFormField<int>(
-                initialValue: _warehouseId,
-                decoration: const InputDecoration(labelText: 'Warehouse'),
-                items: [
+              SearchableDropdown<int>(
+                label: 'Warehouse',
+                hintText: 'Select a warehouse',
+                value: _warehouseId,
+                onSelected: (v) => setState(() => _warehouseId = v),
+                entries: [
                   for (final w in warehouses)
-                    DropdownMenuItem(value: w.warehouseId, child: Text(w.name)),
+                    DropdownMenuEntry(value: w.warehouseId, label: w.name),
                 ],
-                onChanged: (v) => setState(() => _warehouseId = v),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                initialValue: _skuId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Product'),
-                items: [
+              SearchableDropdown<String>(
+                label: 'Product',
+                hintText: 'Select a product',
+                value: _skuCode,
+                onSelected: (v) => setState(() => _skuCode = v),
+                entries: [
                   for (final s in skus)
-                    DropdownMenuItem(value: s.skuId, child: Text(s.name)),
+                    DropdownMenuEntry(value: s.skuCode, label: '${s.name}  ·  ${s.skuCode}'),
                 ],
-                onChanged: (v) => setState(() => _skuId = v),
               ),
+
               const SizedBox(height: 12),
               TextField(
                 controller: _qty,

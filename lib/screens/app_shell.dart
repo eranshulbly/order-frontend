@@ -42,12 +42,12 @@ class AppShell extends ConsumerWidget {
             decoration:
                 BoxDecoration(color: AppTheme.primary, borderRadius: BorderRadius.circular(8)),
             alignment: Alignment.center,
-            child: const Text('E',
+            child: const Text('O',
                 style: TextStyle(
                     color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
           ),
           const SizedBox(width: 10),
-          const Text('Ebco Distribution — WMS',
+          const Text('OrderHub',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         ],
       ),
@@ -67,6 +67,11 @@ class AppShell extends ConsumerWidget {
         const SizedBox(width: 4),
       ],
     );
+
+    // Single destination: no rail, no drawer — the tab bar would be noise.
+    if (tabs.length < 2) {
+      return Scaffold(appBar: appBar, body: navigationShell);
+    }
 
     if (wide) {
       return Scaffold(
@@ -93,17 +98,37 @@ class AppShell extends ConsumerWidget {
       );
     }
 
+    // Narrow (phones): a collapsible hamburger drawer instead of a bottom bar,
+    // so the whole screen height is available to the content.
     return Scaffold(
       appBar: appBar,
-      body: navigationShell,
-      bottomNavigationBar: NavigationBar(
+      drawer: NavigationDrawer(
         selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: _go,
-        destinations: [
+        onDestinationSelected: (i) {
+          Navigator.of(context).pop(); // close the drawer
+          _go(i);
+        },
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(28, 20, 16, 10),
+            child: Text(
+              'MENU',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+                color: Color(0xFF6B7280),
+              ),
+            ),
+          ),
           for (final t in tabs)
-            NavigationDestination(icon: Icon(_iconFor(t.icon)), label: t.label),
+            NavigationDrawerDestination(
+              icon: Icon(_iconFor(t.icon)),
+              label: Text(t.label),
+            ),
         ],
       ),
+      body: navigationShell,
     );
   }
 }

@@ -1,27 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/config.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../state/auth.dart';
 import '../state/repositories.dart';
 import '../widgets/common.dart';
+import 'create_order_flow.dart';
+import 'edit_order_sheet.dart';
+import 'edit_photo_order_sheet.dart';
+import 'photo_order_flow.dart';
 
 class OrdersScreen extends ConsumerWidget {
   const OrdersScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ordersAsync = ref.watch(ordersProvider);
+    final ordersAsync = ref.watch(ordersFilteredProvider);
     final dealerMap = ref.watch(dealerMapProvider);
     final whMap = ref.watch(warehouseMapProvider);
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(ordersFilteredProvider);
+        ref.invalidate(dealersProvider);
+        ref.invalidate(warehousesProvider);
+      },
+      child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(20),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
+            constraints: const BoxConstraints(maxWidth: 1200),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -34,41 +47,347 @@ class OrdersScreen extends ConsumerWidget {
                     label: const Text('New order'),
                   ),
                 ),
-                Card(
-                  child: AsyncValueView<List<OrderListItem>>(
-                    value: ordersAsync,
-                    onRetry: () => ref.invalidate(ordersProvider),
-                    builder: (orders) {
-                      if (orders.isEmpty) {
-                        return const EmptyState(
-                            'No orders yet. Tap “New order” to create one.');
-                      }
-                      return Column(
-                        children: [
-                          for (final o in orders) ...[
-                            ListTile(
-                              title: Text(o.orderNumber,
-                                  style: const TextStyle(fontWeight: FontWeight.w600)),
-                              subtitle: Text(
-                                '${dealerMap[o.dealerId]?.name ?? 'Dealer #${o.dealerId}'}'
-                                ' · ${o.warehouseId == null ? 'No warehouse' : (whMap[o.warehouseId]?.name ?? 'WH #${o.warehouseId}')}'
-                                ' · ${Fmt.date(o.createdAt)}',
-                              ),
-                              trailing: StatusBadge(o.status),
-                              onTap: () => _openOrderDetail(context, ref, o.orderId),
-                            ),
-                            if (o != orders.last) const Divider(height: 1),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
+                const CompanyScopeBanner(),
+                _FilterBar(),
+                const SizedBox(height: 16),
+                AsyncValueView<List<OrderListItem>>(
+                  value: ordersAsync,
+                  onRetry: () => ref.invalidate(ordersFilteredProvider),
+                  builder: (orders) {
+                    if (orders.isEmpty) {
+                      return const Card(
+                          child: EmptyState('No orders match these filters.'));
+                    }
+                    return Column(
+                      children: [
+                        for (final o in orders)
+                          OrderCard(
+                            order: o,
+                            dealer: dealerMap[o.dealerId]?.name ??
+                                'Dealer #${o.dealerId}',
+                            warehouse: o.warehouseId == null
+                                ? null
+                                : (whMap[o.warehouseId]?.name ??
+                                    'WH #${o.warehouseId}'),
+                            onTap: () => _openOrderDetail(context, ref, o.orderId),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
           ),
         ),
       ],
+      ),
+    );
+  }
+}
+
+/// Server-side filters for the orders list: status, dealer, warehouse, product,
+/// and a created-date range. Collapsed by default so the orders list is the
+/// focus; expand to reveal the filter fields.
+class _FilterBar extends ConsumerStatefulWidget {
+  @override
+  ConsumerState<_FilterBar> createState() => _FilterBarState();
+}
+
+class _FilterBarState extends ConsumerState<_FilterBar> {
+  bool _expanded = false;
+
+  /// Number of active filter selections in this panel (status lives in the
+  /// chips above, so it isn't counted here). The date range counts as one.
+  int _activeCount(OrderFilters f) =>
+      (f.dealerId != null ? 1 : 0) +
+      (f.warehouseId != null ? 1 : 0) +
+      (f.skuCode != null ? 1 : 0) +
+      (f.from != null && f.to != null ? 1 : 0) +
+      (f.companyId != null ? 1 : 0) +
+      (f.createdBy != null ? 1 : 0);
+
+  @override
+  Widget build(BuildContext context) {
+    final f = ref.watch(orderFiltersProvider);
+    final n = ref.read(orderFiltersProvider.notifier);
+    final dealers = ref.watch(dealersProvider).value ?? const [];
+    final warehouses = ref.watch(warehousesProvider).value ?? const [];
+    final skus =
+        (ref.watch(skusProvider).value ?? const <Sku>[]).where((s) => s.isActive).toList();
+
+    // Company and salesperson filters are for admins who see across the org.
+    // Company shows only when more than one is visible; salesperson only for
+    // users allowed to see others' orders.
+    final user = ref.watch(authProvider).user;
+    final companies = ref.watch(companiesProvider).value ?? const <Company>[];
+    final showCompany = companies.length > 1;
+    final canReadAll = user?.can('order:read_all') ?? false;
+    final salespeople =
+        canReadAll ? (ref.watch(usersProvider).value ?? const <AppUser>[]) : const <AppUser>[];
+    final showSalesperson = canReadAll && salespeople.isNotEmpty;
+
+    Widget box(Widget child) => SizedBox(width: 220, child: child);
+    final count = _activeCount(f);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    const SectionLabel('FILTERS'),
+                    if (count > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$count active',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primary),
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    if (!f.isEmpty)
+                      TextButton.icon(
+                        onPressed: n.clear,
+                        icon: const Icon(Icons.clear, size: 16),
+                        label: const Text('Clear'),
+                      ),
+                    Icon(_expanded ? Icons.expand_less : Icons.expand_more,
+                        color: const Color(0xFF6B7280)),
+                  ],
+                ),
+              ),
+            ),
+            if (_expanded) ...[
+              const SizedBox(height: 12),
+              if (isWide(context))
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    box(SearchableDropdown<int?>(
+                      label: 'Dealer',
+                      value: f.dealerId,
+                      onSelected: n.setDealer,
+                      entries: [
+                        const DropdownMenuEntry<int?>(
+                            value: null, label: 'All dealers'),
+                        for (final d in dealers)
+                          DropdownMenuEntry<int?>(
+                            value: d.dealerId,
+                            label: (d.town != null && d.town!.isNotEmpty)
+                                ? '${d.name} - ${d.town}'
+                                : d.name,
+                          ),
+                      ],
+                    )),
+                    box(SearchableDropdown<int?>(
+                      label: 'Warehouse',
+                      value: f.warehouseId,
+                      onSelected: n.setWarehouse,
+                      entries: [
+                        const DropdownMenuEntry<int?>(
+                            value: null, label: 'All warehouses'),
+                        for (final w in warehouses)
+                          DropdownMenuEntry<int?>(value: w.warehouseId, label: w.name),
+                      ],
+                    )),
+                    box(SearchableDropdown<String?>(
+                      label: 'Product',
+                      value: f.skuCode,
+                      onSelected: n.setSku,
+                      entries: [
+                        const DropdownMenuEntry<String?>(
+                            value: null, label: 'All products'),
+                        for (final s in skus)
+                          DropdownMenuEntry<String?>(
+                              value: s.skuCode, label: '${s.name}  ·  ${s.skuCode}'),
+                      ],
+                    )),
+                    if (showCompany)
+                      box(SearchableDropdown<int?>(
+                        label: 'Company',
+                        value: f.companyId,
+                        onSelected: n.setCompany,
+                        entries: [
+                          const DropdownMenuEntry<int?>(
+                              value: null, label: 'All companies'),
+                          for (final c in companies)
+                            DropdownMenuEntry<int?>(value: c.companyId, label: c.name),
+                        ],
+                      )),
+                    if (showSalesperson)
+                      box(SearchableDropdown<int?>(
+                        label: 'Salesperson',
+                        value: f.createdBy,
+                        onSelected: n.setCreatedBy,
+                        entries: [
+                          const DropdownMenuEntry<int?>(
+                              value: null, label: 'All salespeople'),
+                          for (final u in salespeople)
+                            DropdownMenuEntry<int?>(value: u.userId, label: u.username),
+                        ],
+                      )),
+                    SizedBox(
+                      width: 300,
+                      child:
+                          _DateRangeField(from: f.from, to: f.to, onPick: n.setDateRange),
+                    ),
+                  ],
+                )
+              else
+                // Phones: tap-to-open bottom-sheet pickers, full width, big
+                // tap targets — no forced typing.
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PickerField<int>(
+                      label: 'Dealer',
+                      icon: Icons.storefront_outlined,
+                      placeholder: 'All dealers',
+                      searchable: true,
+                      value: f.dealerId,
+                      onSelected: n.setDealer,
+                      options: [
+                        for (final d in dealers)
+                          PickerOption(
+                            d.dealerId,
+                            d.name,
+                            subtitle: (d.town != null && d.town!.isNotEmpty)
+                                ? d.town
+                                : null,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    PickerField<int>(
+                      label: 'Warehouse',
+                      icon: Icons.warehouse_outlined,
+                      placeholder: 'All warehouses',
+                      value: f.warehouseId,
+                      onSelected: n.setWarehouse,
+                      options: [
+                        for (final w in warehouses) PickerOption(w.warehouseId, w.name),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    PickerField<String>(
+                      label: 'Product',
+                      icon: Icons.sell_outlined,
+                      placeholder: 'All products',
+                      searchable: true,
+                      value: f.skuCode,
+                      onSelected: n.setSku,
+                      options: [
+                        for (final s in skus)
+                          PickerOption(s.skuCode, s.name, subtitle: s.skuCode),
+                      ],
+                    ),
+                    if (showCompany) ...[
+                      const SizedBox(height: 12),
+                      PickerField<int>(
+                        label: 'Company',
+                        icon: Icons.business_outlined,
+                        placeholder: 'All companies',
+                        value: f.companyId,
+                        onSelected: n.setCompany,
+                        options: [
+                          for (final c in companies) PickerOption(c.companyId, c.name),
+                        ],
+                      ),
+                    ],
+                    if (showSalesperson) ...[
+                      const SizedBox(height: 12),
+                      PickerField<int>(
+                        label: 'Salesperson',
+                        icon: Icons.person_outline,
+                        placeholder: 'All salespeople',
+                        searchable: true,
+                        value: f.createdBy,
+                        onSelected: n.setCreatedBy,
+                        options: [
+                          for (final u in salespeople) PickerOption(u.userId, u.username),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    _DateRangeField(from: f.from, to: f.to, onPick: n.setDateRange),
+                  ],
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A single field for a start–end "placed between" date range, backed by
+/// [showDateRangePicker]. Setting or clearing updates both ends together.
+class _DateRangeField extends StatelessWidget {
+  const _DateRangeField({required this.from, required this.to, required this.onPick});
+  final DateTime? from;
+  final DateTime? to;
+  final void Function(DateTime? from, DateTime? to) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasRange = from != null && to != null;
+    final text = hasRange ? '${Fmt.date(from)} – ${Fmt.date(to)}' : 'Any dates';
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: () async {
+        final now = DateTime.now();
+        final picked = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(now.year - 3),
+          lastDate: DateTime(now.year + 2),
+          initialDateRange:
+              hasRange ? DateTimeRange(start: from!, end: to!) : null,
+        );
+        if (picked != null) onPick(picked.start, picked.end);
+      },
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: 'Placed between',
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          contentPadding: AppTheme.fieldPadding,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: hasRange ? null : const Color(0xFF9AA0AA)),
+              ),
+            ),
+            if (hasRange)
+              InkWell(
+                onTap: () => onPick(null, null),
+                child: const Icon(Icons.clear, size: 18, color: Color(0xFF6B7280)),
+              )
+            else
+              const Icon(Icons.date_range, size: 18, color: Color(0xFF6B7280)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -77,386 +396,78 @@ class OrdersScreen extends ConsumerWidget {
 // New order
 // ---------------------------------------------------------------------------
 
-void _openNewOrder(BuildContext context, WidgetRef ref) {
+void _openNewOrder(BuildContext context, WidgetRef ref) =>
+    openNewOrder(context, ref);
+
+/// Asks how to capture the order — photograph a paper order, or pick products —
+/// then launches that flow. Every user gets both options. [presetDealer] fixes
+/// the dealer, used during a dealer check-in.
+void openNewOrder(BuildContext context, WidgetRef ref, {Dealer? presetDealer}) {
   final dealers = ref.read(dealersProvider).value ?? const [];
-  final skus =
-      (ref.read(skusProvider).value ?? const <Sku>[]).where((s) => s.isActive).toList();
-  if (dealers.isEmpty || skus.isEmpty) {
-    showSnack(context, 'Add a dealer and a product first', isError: true);
+  if (presetDealer == null && dealers.isEmpty) {
+    showSnack(context, 'Add a dealer first', isError: true);
     return;
   }
-  showDialog(context: context, builder: (_) => const _NewOrderDialog());
-}
 
-class _NewOrderDialog extends ConsumerStatefulWidget {
-  const _NewOrderDialog();
-  @override
-  ConsumerState<_NewOrderDialog> createState() => _NewOrderDialogState();
-}
-
-class _LineDraft {
-  int? skuId;
-  final qty = TextEditingController(text: '1');
-}
-
-class _NewOrderDialogState extends ConsumerState<_NewOrderDialog> {
-  int? _dealerId;
-  int? _warehouseId;
-  DateTime? _deliveryDate;
-  final _notes = TextEditingController();
-  final List<_LineDraft> _lines = [_LineDraft()];
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _notes.dispose();
-    for (final l in _lines) {
-      l.qty.dispose();
-    }
-    super.dispose();
+  void go(Widget flow) {
+    Navigator.of(context).pop(); // close the chooser
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => flow, fullscreenDialog: true));
   }
 
-  Future<void> _save() async {
-    final items = <({int skuId, int quantity})>[];
-    final seen = <int>{};
-    for (final l in _lines) {
-      final qty = int.tryParse(l.qty.text) ?? 0;
-      if (l.skuId == null || qty <= 0) continue;
-      if (!seen.add(l.skuId!)) {
-        showSnack(context, 'Duplicate product in items', isError: true);
-        return;
-      }
-      items.add((skuId: l.skuId!, quantity: qty));
-    }
-    if (_dealerId == null) {
-      showSnack(context, 'Choose a dealer', isError: true);
-      return;
-    }
-    if (items.isEmpty) {
-      showSnack(context, 'Add at least one item', isError: true);
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await ref.read(ordersRepoProvider).create(
-            dealerId: _dealerId!,
-            warehouseId: _warehouseId,
-            expectedDeliveryDate: _deliveryDate,
-            notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-            items: items,
-          );
-      ref.invalidate(ordersProvider);
-      if (mounted) {
-        Navigator.of(context).pop();
-        showSnack(context, 'Order created');
-      }
-    } catch (e) {
-      if (mounted) showSnack(context, '$e', isError: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _deliveryDate ?? now,
-      firstDate: now,
-      lastDate: DateTime(now.year + 2),
-    );
-    if (picked != null) setState(() => _deliveryDate = picked);
-  }
-
-  // Running totals shown in the items header.
-  int get _lineCount => _lines.where((l) => l.skuId != null).length;
-  int get _totalUnits => _lines.fold(0, (sum, l) {
-        if (l.skuId == null) return sum;
-        return sum + (int.tryParse(l.qty.text) ?? 0);
-      });
-
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final wide = size.width >= 820;
-
-    if (!wide) {
-      // Phones: a full-screen page, single scrolling column.
-      return Dialog.fullscreen(
-        child: Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+  showModalBottomSheet(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetCtx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('New order',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             ),
-            title: const Text('New order'),
-            actions: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: FilledButton(
-                  onPressed: _busy ? null : _save,
-                  child: _busy ? _spinner() : const Text('Create'),
-                ),
-              ),
-            ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              ..._detailsFields(),
-              const SizedBox(height: 20),
-              _itemsHeader(),
-              const SizedBox(height: 8),
-              ..._itemRows(),
-              _addItemButton(),
-            ],
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined, color: AppTheme.primary),
+            title: const Text('Photo of paper order'),
+            subtitle: const Text('Take or upload a picture of the order sheet'),
+            onTap: () => go(PhotoOrderFlow(presetDealer: presetDealer)),
           ),
-        ),
-      );
-    }
-
-    // Wide screens: a large two-pane dialog. Details stay fixed on the left;
-    // only the items list on the right scrolls.
-    return Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        width: (size.width - 48).clamp(0.0, 1040.0),
-        height: (size.height - 48).clamp(0.0, 720.0),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 12, 18),
-              child: Row(
-                children: [
-                  const Text('New order',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Left: order details.
-                  SizedBox(
-                    width: 340,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: _detailsFields(),
-                      ),
-                    ),
-                  ),
-                  const VerticalDivider(width: 1),
-                  // Right: line items (own scroll area).
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _itemsHeader(),
-                          const SizedBox(height: 12),
-                          Expanded(
-                            child: ListView(
-                              children: [
-                                ..._itemRows(),
-                                const SizedBox(height: 4),
-                                _addItemButton(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _busy ? null : _save,
-                    child: _busy ? _spinner() : const Text('Create order'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _spinner() => const SizedBox(
-      width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white));
-
-  // Order-detail fields (dealer, warehouse, delivery date, notes), shared by
-  // both layouts.
-  List<Widget> _detailsFields() {
-    final dealers = ref.watch(dealersProvider).value ?? const [];
-    final warehouses = ref.watch(warehousesProvider).value ?? const [];
-    return [
-      DropdownButtonFormField<int>(
-        initialValue: _dealerId,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Dealer'),
-        items: [
-          for (final d in dealers) DropdownMenuItem(value: d.dealerId, child: Text(d.name)),
+          ListTile(
+            leading: const Icon(Icons.list_alt_outlined, color: AppTheme.primary),
+            title: const Text('Pick products'),
+            subtitle: const Text('Build the order from the product list'),
+            onTap: () {
+              final skus = (ref.read(skusProvider).value ?? const <Sku>[])
+                  .where((s) => s.isActive)
+                  .toList();
+              if (skus.isEmpty) {
+                Navigator.of(sheetCtx).pop();
+                showSnack(context, 'Add a product first', isError: true);
+                return;
+              }
+              go(CreateOrderFlow(presetDealer: presetDealer));
+            },
+          ),
+          const SizedBox(height: 8),
         ],
-        onChanged: (v) => setState(() => _dealerId = v),
       ),
-      const SizedBox(height: 14),
-      DropdownButtonFormField<int?>(
-        initialValue: _warehouseId,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Warehouse (optional)'),
-        items: [
-          const DropdownMenuItem(value: null, child: Text('None')),
-          for (final w in warehouses)
-            DropdownMenuItem(value: w.warehouseId, child: Text(w.name)),
-        ],
-        onChanged: (v) => setState(() => _warehouseId = v),
-      ),
-      const SizedBox(height: 14),
-      InkWell(
-        onTap: _pickDate,
-        borderRadius: BorderRadius.circular(9),
-        child: InputDecorator(
-          decoration: const InputDecoration(labelText: 'Expected delivery (optional)'),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _deliveryDate == null ? 'Select a date' : Fmt.date(_deliveryDate),
-                  style: TextStyle(
-                      color: _deliveryDate == null ? const Color(0xFF9AA0AA) : null),
-                ),
-              ),
-              if (_deliveryDate != null)
-                InkWell(
-                  onTap: () => setState(() => _deliveryDate = null),
-                  child: const Icon(Icons.clear, size: 18, color: Color(0xFF6B7280)),
-                )
-              else
-                const Icon(Icons.calendar_today_outlined,
-                    size: 18, color: Color(0xFF6B7280)),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: 14),
-      TextField(
-        controller: _notes,
-        minLines: 3,
-        maxLines: 5,
-        decoration: const InputDecoration(
-          labelText: 'Notes (optional)',
-          alignLabelWithHint: true,
-        ),
-      ),
-    ];
-  }
-
-  Widget _itemsHeader() {
-    return Row(
-      children: [
-        const Text('ITEMS',
-            style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF6B7280),
-                letterSpacing: 0.4)),
-        const Spacer(),
-        Text(
-          '$_lineCount ${_lineCount == 1 ? 'item' : 'items'} · ${Fmt.number(_totalUnits)} units',
-          style: const TextStyle(color: Color(0xFF6B7280), fontSize: 12),
-        ),
-      ],
-    );
-  }
-
-  List<Widget> _itemRows() {
-    final skus =
-        (ref.watch(skusProvider).value ?? const <Sku>[]).where((s) => s.isActive).toList();
-    return [
-      for (final line in _lines)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  initialValue: line.skuId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Product'),
-                  items: [
-                    for (final s in skus)
-                      DropdownMenuItem(
-                        value: s.skuId,
-                        child: Text('${s.name}  ·  ${s.skuCode}',
-                            overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() => line.skuId = v),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 96,
-                child: TextField(
-                  controller: line.qty,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.right,
-                  onChanged: (_) => setState(() {}), // refresh the units total
-                  decoration: const InputDecoration(labelText: 'Qty'),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Remove',
-                icon: const Icon(Icons.close, color: AppTheme.red),
-                onPressed: _lines.length == 1
-                    ? null
-                    : () => setState(() => _lines.remove(line)),
-              ),
-            ],
-          ),
-        ),
-    ];
-  }
-
-  Widget _addItemButton() => Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => setState(() => _lines.add(_LineDraft())),
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text('Add item'),
-        ),
-      );
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Order detail + actions
 // ---------------------------------------------------------------------------
 
-void _openOrderDetail(BuildContext context, WidgetRef ref, int orderId) {
+void _openOrderDetail(BuildContext context, WidgetRef ref, int orderId) =>
+    openOrderDetail(context, ref, orderId);
+
+/// Opens the order detail dialog. Public so the dealer-session screen can reuse it.
+void openOrderDetail(BuildContext context, WidgetRef ref, int orderId) {
   showDialog(context: context, builder: (_) => _OrderDetailDialog(orderId: orderId));
 }
 
@@ -469,6 +480,7 @@ class _OrderDetailDialog extends ConsumerWidget {
     try {
       await action();
       ref.invalidate(ordersProvider);
+      ref.invalidate(ordersFilteredProvider);
       ref.invalidate(orderProvider(orderId));
       if (context.mounted) {
         Navigator.of(context).pop();
@@ -484,11 +496,23 @@ class _OrderDetailDialog extends ConsumerWidget {
     final async = ref.watch(orderProvider(orderId));
     final dealerMap = ref.watch(dealerMapProvider);
     final whMap = ref.watch(warehouseMapProvider);
+    // Stock/fulfilment only makes sense once an order has line items. A captured
+    // photo order has none yet, and the backend's preview reports "all in stock"
+    // for an empty order — so skip it entirely there.
+    final order = async.value;
+    final hasItems = (order?.items.isNotEmpty) ?? false;
+    final fulfillment =
+        hasItems ? ref.watch(orderFulfillmentProvider(orderId)).value : null;
+    final bySku = fulfillment?.bySku ?? const <String, FulfillmentItem>{};
     final repo = ref.read(ordersRepoProvider);
+    // The API enforces this too (order:approve); hiding the buttons just keeps
+    // the UI honest for roles that can't act on an order.
+    final canApprove = ref.watch(authProvider).user?.can('order:approve') ?? false;
+    final canWrite = ref.watch(authProvider).user?.can('order:write') ?? false;
 
     return AlertDialog(
       title: async.maybeWhen(
-        data: (o) => Text('Order ${o.orderNumber}'),
+        data: (o) => Text('Order ${o.displayNumber}'),
         orElse: () => const Text('Order'),
       ),
       content: SizedBox(
@@ -510,6 +534,16 @@ class _OrderDetailDialog extends ConsumerWidget {
                       o.warehouseId == null
                           ? '—'
                           : (whMap[o.warehouseId]?.name ?? 'WH #${o.warehouseId}')),
+                  // How far the rep was from the dealer's shop when raising it.
+                  // Falls back to raw coordinates only when the dealer has no pin.
+                  if (o.distanceFromDealerLabel != null)
+                    _kv('Distance from dealer', o.distanceFromDealerLabel!)
+                  else if (o.hasLocation)
+                    _kv(
+                      'Raised at',
+                      '${o.latitude!.toStringAsFixed(5)}, ${o.longitude!.toStringAsFixed(5)}',
+                    ),
+                  for (final a in o.attachments) _OrderPhoto(attachment: a),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(
@@ -523,17 +557,23 @@ class _OrderDetailDialog extends ConsumerWidget {
                   if (o.notes != null) _kv('Notes', o.notes!),
                   if (o.rejectionReason != null) _kv('Rejection', o.rejectionReason!),
                   const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      showFulfilled ? 'LINE ITEMS (picked / ordered)' : 'LINE ITEMS',
-                      style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF6B7280),
-                          letterSpacing: 0.4),
+                  // A photographed paper order still has no line items; the
+                  // fulfilment/stock section only applies once items exist.
+                  if (!o.needsLineEntry) ...[
+                    if (fulfillment != null && !showFulfilled)
+                      _fulfillmentBanner(fulfillment),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        showFulfilled ? 'LINE ITEMS (picked / ordered)' : 'LINE ITEMS',
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF6B7280),
+                            letterSpacing: 0.4),
+                      ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: 4),
                   for (final it in o.items)
                     Padding(
@@ -545,19 +585,20 @@ class _OrderDetailDialog extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(it.productName ?? 'SKU #${it.skuId}'),
-                                Text(it.skuCode ?? '#${it.skuId}',
+                                Text(it.productName ?? it.skuCode),
+                                Text(it.skuCode,
                                     style: const TextStyle(
                                         color: Color(0xFF6B7280), fontSize: 12)),
                               ],
                             ),
                           ),
-                          Text(
-                            showFulfilled
-                                ? '${Fmt.number(it.quantityFulfilled ?? 0)} / ${Fmt.number(it.quantityRequested)} ${it.uom ?? ''}'
-                                : '${Fmt.number(it.quantityRequested)} ${it.uom ?? ''}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
+                          if (showFulfilled)
+                            Text(
+                              '${Fmt.number(it.quantityFulfilled ?? 0)} / ${Fmt.number(it.quantityRequested)} ${it.uom ?? ''}',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            )
+                          else
+                            _itemQtyStock(it, bySku[it.skuCode]),
                         ],
                       ),
                     ),
@@ -569,7 +610,27 @@ class _OrderDetailDialog extends ConsumerWidget {
       ),
       actions: async.maybeWhen(
         data: (o) => [
-          if (o.status == 'submitted') ...[
+          // Editable while still submitted (before approval). An un-transcribed
+          // photo order edits photo/dealer/notes; any other order edits its line
+          // items. The API enforces the same window and returns 409 after approval.
+          if (o.status == 'submitted' && canWrite)
+            TextButton(
+              onPressed: () async {
+                final saved = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => o.needsLineEntry
+                      ? EditPhotoOrderSheet(order: o)
+                      : EditOrderSheet(order: o),
+                );
+                if (saved == true && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Order updated')),
+                  );
+                }
+              },
+              child: const Text('Edit'),
+            ),
+          if (o.status == 'submitted' && canApprove) ...[
             TextButton(
               style: TextButton.styleFrom(foregroundColor: AppTheme.red),
               onPressed: () async {
@@ -596,16 +657,6 @@ class _OrderDetailDialog extends ConsumerWidget {
               },
               child: const Text('Fulfil order'),
             ),
-          if (o.status == 'submitted' || o.status == 'approved')
-            TextButton(
-              onPressed: () async {
-                final ok = await _confirm(context, 'Cancel this order?');
-                if (!ok || !context.mounted) return;
-                await _act(context, ref, () => repo.cancel(o.orderId, null),
-                    'Order cancelled');
-              },
-              child: const Text('Cancel order'),
-            ),
           TextButton(
               onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
         ],
@@ -614,6 +665,70 @@ class _OrderDetailDialog extends ConsumerWidget {
               onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
         ],
       ),
+    );
+  }
+
+  // Overall stock verdict shown above the line items on the approval screen.
+  Widget _fulfillmentBanner(FulfillmentPreview f) {
+    final Color bg, fg;
+    final IconData icon;
+    final String text;
+    if (f.warehouseId == null) {
+      (bg, fg) = AppTheme.statusColors('cancelled');
+      icon = Icons.help_outline;
+      text = 'No warehouse set — stock can’t be checked.';
+    } else if (f.canFulfillAll) {
+      (bg, fg) = AppTheme.statusColors('approved');
+      icon = Icons.check_circle;
+      text = 'All items are in stock at the warehouse.';
+    } else {
+      (bg, fg) = AppTheme.statusColors('rejected');
+      icon = Icons.warning_amber_rounded;
+      text = 'Some items are short on stock.';
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9)),
+      child: Row(
+        children: [
+          Icon(icon, color: fg, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 13)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Requested qty plus the in-stock quantity and a fulfillable check/cross.
+  Widget _itemQtyStock(OrderItem it, FulfillmentItem? fi) {
+    final uom = it.uom ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text('${Fmt.number(it.quantityRequested)} $uom',
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (fi != null && fi.available != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(fi.fulfillable == true ? Icons.check_circle : Icons.cancel,
+                    size: 13,
+                    color: fi.fulfillable == true ? AppTheme.green : AppTheme.red),
+                const SizedBox(width: 3),
+                Text('${Fmt.number(fi.available)} in stock',
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: fi.fulfillable == true ? AppTheme.green : AppTheme.red)),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
@@ -697,6 +812,7 @@ class _FulfilDialogState extends ConsumerState<_FulfilDialog> {
     try {
       await ref.read(inventoryRepoProvider).completePicklist(pl.picklistId, picks);
       ref.invalidate(ordersProvider);
+      ref.invalidate(ordersFilteredProvider);
       ref.invalidate(orderProvider(widget.order.orderId));
       ref.invalidate(stockProvider);
       if (mounted) {
@@ -714,7 +830,7 @@ class _FulfilDialogState extends ConsumerState<_FulfilDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Fulfil ${widget.order.orderNumber}'),
+      title: Text('Fulfil ${widget.order.displayNumber}'),
       content: SizedBox(
         width: 460,
         child: _loading
@@ -744,9 +860,9 @@ class _FulfilDialogState extends ConsumerState<_FulfilDialog> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(it.productName ?? 'SKU #${it.skuId}'),
+                                      Text(it.productName ?? it.skuCode),
                                       Text(
-                                        '${it.skuCode ?? '#${it.skuId}'} · need ${Fmt.number(it.quantityToPick)}',
+                                        '${it.skuCode} · need ${Fmt.number(it.quantityToPick)}',
                                         style: const TextStyle(
                                             color: Color(0xFF6B7280), fontSize: 12),
                                       ),
@@ -815,16 +931,147 @@ Future<String?> _promptReason(BuildContext context, String title) async {
   return (result == null || result.isEmpty) ? (result == null ? null : 'No reason given') : result;
 }
 
-Future<bool> _confirm(BuildContext context, String message) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      content: Text(message),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
-      ],
-    ),
-  );
-  return ok ?? false;
+// ---------------------------------------------------------------------------
+// Status chips + order card
+// ---------------------------------------------------------------------------
+
+/// A dealer order shown as a tappable card (order number + status on top,
+/// dealer name, then warehouse and date).
+class OrderCard extends StatelessWidget {
+  const OrderCard({
+    super.key,
+    required this.order,
+    required this.dealer,
+    required this.warehouse,
+    required this.onTap,
+  });
+  final OrderListItem order;
+  final String dealer;
+  final String? warehouse;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      order.companyName == null
+                          ? order.displayNumber
+                          : '${order.displayNumber} · ${order.companyName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 12.5, color: Color(0xFF64748B)),
+                    ),
+                  ),
+                  StatusBadge(order.status),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(dealer,
+                  style:
+                      const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  const Icon(Icons.warehouse_outlined,
+                      size: 14, color: Color(0xFF94A3B8)),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      warehouse ?? 'No warehouse',
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                    ),
+                  ),
+                  const Icon(Icons.schedule, size: 13, color: Color(0xFF94A3B8)),
+                  const SizedBox(width: 4),
+                  Text(Fmt.date(order.createdAt),
+                      style:
+                          const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Renders an order's attached photo. The endpoint is authenticated, so the
+/// bearer token has to travel with the image request — a bare Image.network
+/// would 401.
+class _OrderPhoto extends ConsumerWidget {
+  const _OrderPhoto({required this.attachment});
+  final OrderAttachment attachment;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final token = ref.watch(authProvider).token;
+    if (token == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Paper order',
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+          const SizedBox(height: 6),
+          GestureDetector(
+            // Tap to view full-size — the point of the photo is to read it.
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => Dialog(
+                insetPadding: const EdgeInsets.all(12),
+                child: InteractiveViewer(
+                  maxScale: 5,
+                  child: Image.network(
+                    '${AppConfig.apiRoot}${attachment.url}',
+                    headers: {'Authorization': 'Bearer $token'},
+                  ),
+                ),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                '${AppConfig.apiRoot}${attachment.url}',
+                headers: {'Authorization': 'Bearer $token'},
+                height: 160,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  height: 160,
+                  color: const Color(0xFFF1F5F9),
+                  alignment: Alignment.center,
+                  child: const Text('Photo unavailable',
+                      style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+                ),
+                loadingBuilder: (_, child, progress) => progress == null
+                    ? child
+                    : const SizedBox(
+                        height: 160,
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

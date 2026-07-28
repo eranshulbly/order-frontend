@@ -42,11 +42,13 @@ lib/
 ## Prerequisites
 
 - Flutter SDK (3.44+) — `flutter doctor`
-- The **WMS backend** running and reachable (see the `wms-v2-backend` repo).
-  Start it with its `./start.sh`; it listens on `http://localhost:8000`.
+- The **WMS backend** running and reachable — this is now the `wms-tool` repo
+  (`api-server-flask`), which absorbed the former `wms-v2-backend`. Bring it up
+  with `docker compose up` from the `wms-tool` root; the API is served through
+  nginx at `http://localhost:5002`, with the mobile routes under `/api/v1/*`.
 
 > The backend must allow CORS for the browser build. That's already wired
-> (`CORSMiddleware`, defaulting to `*` in development).
+> (`flask-cors`, `CORS(app)` — all origins in development).
 
 ## Running
 
@@ -64,14 +66,15 @@ Default login: **admin / admin** (after the backend's `./start.sh` seeds it).
 
 ## Configuring the API base URL
 
-Defaults to `http://localhost:8000`. Override without touching code:
+Defaults to `http://localhost:5002` (the `wms-tool` backend). Override without
+touching code:
 
 ```bash
 # Point at a LAN backend
-flutter run -d chrome --dart-define=API_BASE_URL=http://192.168.1.10:8000
+flutter run -d chrome --dart-define=API_BASE_URL=http://192.168.1.10:5002
 
 # Android emulator: localhost is the emulator itself, so use 10.0.2.2 for the host
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5002
 ```
 
 ### Dev auto-login (optional)

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
 import '../models/models.dart';
+import 'auth.dart';
 
 // ---------------------------------------------------------------------------
 // Repositories — thin wrappers over the REST endpoints. Every call is wrapped
@@ -13,10 +14,30 @@ class OrdersRepo {
   OrdersRepo(this._dio);
   final Dio _dio;
 
-  Future<List<OrderListItem>> list({String? status}) => guard(() async {
+  Future<List<OrderListItem>> list({
+    String? status,
+    int? dealerId,
+    int? warehouseId,
+    String? skuCode,
+    DateTime? dateFrom,
+    DateTime? dateTo,
+    int? companyId,
+    int? createdBy,
+  }) =>
+      guard(() async {
+        String d(DateTime x) => x.toIso8601String().split('T').first;
         final res = await _dio.get<List<dynamic>>(
           '/orders/list',
-          queryParameters: {'status': ?status},
+          queryParameters: {
+            'status': ?status,
+            'dealer_id': ?dealerId,
+            'warehouse_id': ?warehouseId,
+            'sku_code': ?skuCode,
+            'date_from': ?(dateFrom == null ? null : d(dateFrom)),
+            'date_to': ?(dateTo == null ? null : d(dateTo)),
+            'company_id': ?companyId,
+            'created_by': ?createdBy,
+          },
         );
         return res.data!.map((e) => OrderListItem.fromJson(e)).toList();
       });
@@ -26,25 +47,93 @@ class OrdersRepo {
         return Order.fromJson(res.data!);
       });
 
+  Future<FulfillmentPreview> fulfillment(int id) => guard(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/orders/$id/fulfillment');
+        return FulfillmentPreview.fromJson(res.data!);
+      });
+
+  /// Raise an order. [latitude]/[longitude] are where the rep was standing and
+  /// are mandatory — the API rejects the order without them (422).
   Future<Order> create({
     required int dealerId,
+    required double latitude,
+    required double longitude,
+    double? accuracyM,
     int? warehouseId,
     String? notes,
     DateTime? expectedDeliveryDate,
-    required List<({int skuId, int quantity})> items,
+    required List<({String skuCode, int quantity})> items,
   }) =>
       guard(() async {
         final res = await _dio.post<Map<String, dynamic>>('/orders', data: {
           'dealer_id': dealerId,
           'warehouse_id': warehouseId,
           'notes': notes,
+          'latitude': latitude,
+          'longitude': longitude,
+          'location_accuracy_m': accuracyM,
           'expected_delivery_date':
               expectedDeliveryDate?.toIso8601String().split('T').first,
           'items': [
             for (final it in items)
-              {'sku_id': it.skuId, 'quantity_requested': it.quantity},
+              {'sku_code': it.skuCode, 'quantity_requested': it.quantity},
           ],
         });
+        return Order.fromJson(res.data!);
+      });
+
+  /// Capture a paper order as a photo. Creates the order in `submitted` with
+  /// no line items — the back office transcribes it later.
+  Future<Order> createFromPhoto({
+    required int dealerId,
+    required String photoPath,
+    required double latitude,
+    required double longitude,
+    double? accuracyM,
+    String? notes,
+  }) =>
+      guard(() async {
+        final form = FormData.fromMap({
+          'dealer_id': dealerId,
+          'latitude': latitude,
+          'longitude': longitude,
+          'location_accuracy_m': ?accuracyM,
+          if (notes != null && notes.isNotEmpty) 'notes': notes,
+          'photo': await MultipartFile.fromFile(photoPath),
+        });
+        final res = await _dio.post<Map<String, dynamic>>('/orders/photo', data: form);
+        return Order.fromJson(res.data!);
+      });
+
+  /// Amend an order still awaiting approval. The API refuses (409) once the
+  /// order has been approved, rejected or picked. [dealerId] reassigns the
+  /// order — used to fix a mis-selected dealer on a captured photo order.
+  Future<Order> update(
+    int id, {
+    List<({String skuCode, int quantity})>? items,
+    String? notes,
+    int? dealerId,
+  }) =>
+      guard(() async {
+        final res = await _dio.patch<Map<String, dynamic>>('/orders/$id', data: {
+          if (items != null)
+            'items': [
+              for (final it in items)
+                {'sku_code': it.skuCode, 'quantity_requested': it.quantity},
+            ],
+          'notes': ?notes,
+          'dealer_id': ?dealerId,
+        });
+        return Order.fromJson(res.data!);
+      });
+
+  /// Replace the photo on a captured paper order. Allowed only while the order
+  /// is still `submitted`, i.e. before approval (the API returns 409 otherwise).
+  Future<Order> replacePhoto(int id, String photoPath) => guard(() async {
+        final form = FormData.fromMap({
+          'photo': await MultipartFile.fromFile(photoPath),
+        });
+        final res = await _dio.post<Map<String, dynamic>>('/orders/$id/photo', data: form);
         return Order.fromJson(res.data!);
       });
 
@@ -53,9 +142,6 @@ class OrdersRepo {
 
   Future<void> reject(int id, String reason) =>
       guard(() => _dio.post('/orders/$id/reject', data: {'reason': reason}));
-
-  Future<void> cancel(int id, String? reason) =>
-      guard(() => _dio.post('/orders/$id/cancel', data: {'reason': reason}));
 }
 
 class CatalogRepo {
@@ -65,6 +151,11 @@ class CatalogRepo {
   Future<List<Sku>> listSkus() => guard(() async {
         final res = await _dio.get<List<dynamic>>('/catalog/skus');
         return res.data!.map((e) => Sku.fromJson(e)).toList();
+      });
+
+  Future<List<Category>> listCategories() => guard(() async {
+        final res = await _dio.get<List<dynamic>>('/catalog/categories');
+        return res.data!.map((e) => Category.fromJson(e)).toList();
       });
 
   Future<Sku> createSku({
@@ -113,26 +204,26 @@ class InventoryRepo {
 
   Future<void> receiveStock({
     required int warehouseId,
-    required int skuId,
+    required String skuCode,
     required int quantity,
     String? notes,
   }) =>
       guard(() => _dio.post('/inventory/stock/receive', data: {
             'warehouse_id': warehouseId,
-            'sku_id': skuId,
+            'sku_code': skuCode,
             'quantity': quantity,
             'notes': notes,
           }));
 
   Future<void> adjustStock({
     required int warehouseId,
-    required int skuId,
+    required String skuCode,
     required int delta,
     String? notes,
   }) =>
       guard(() => _dio.post('/inventory/stock/adjust', data: {
             'warehouse_id': warehouseId,
-            'sku_id': skuId,
+            'sku_code': skuCode,
             'delta': delta,
             'notes': notes,
           }));
@@ -195,6 +286,30 @@ class DealersRepo {
       });
 }
 
+/// The companies the signed-in user may see. The backend scopes this to their
+/// grants, so it doubles as "which companies is this session showing?".
+class CompaniesRepo {
+  CompaniesRepo(this._dio);
+  final Dio _dio;
+
+  Future<List<Company>> list() => guard(() async {
+        final res = await _dio.get<List<dynamic>>('/companies');
+        return res.data!.map((e) => Company.fromJson(e)).toList();
+      });
+}
+
+/// User accounts. Admin-only (the API 403s without user:read); used to build the
+/// salesperson order filter.
+class UsersRepo {
+  UsersRepo(this._dio);
+  final Dio _dio;
+
+  Future<List<AppUser>> list() => guard(() async {
+        final res = await _dio.get<List<dynamic>>('/auth/users');
+        return res.data!.map((e) => AppUser.fromJson(e)).toList();
+      });
+}
+
 // ---------------------------------------------------------------------------
 // Providers — repo singletons + async data. Screens ref.watch the data
 // providers and ref.invalidate them after a mutation to refetch.
@@ -204,15 +319,141 @@ final ordersRepoProvider = Provider((ref) => OrdersRepo(ref.watch(apiClientProvi
 final catalogRepoProvider = Provider((ref) => CatalogRepo(ref.watch(apiClientProvider)));
 final inventoryRepoProvider = Provider((ref) => InventoryRepo(ref.watch(apiClientProvider)));
 final dealersRepoProvider = Provider((ref) => DealersRepo(ref.watch(apiClientProvider)));
+final companiesRepoProvider = Provider((ref) => CompaniesRepo(ref.watch(apiClientProvider)));
+final usersRepoProvider = Provider((ref) => UsersRepo(ref.watch(apiClientProvider)));
 
+/// Sales analytics for the signed-in salesperson and the dealer they visit.
+class AnalyticsRepo {
+  AnalyticsRepo(this._dio);
+  final Dio _dio;
+
+  /// This month's target achievement for the signed-in sales executive.
+  Future<SalesSummary> mySummary() => guard(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/analytics/my-summary');
+        return SalesSummary.fromJson(res.data!);
+      });
+
+  /// A dealer's month stats plus part suggestions.
+  Future<DealerAnalytics> dealer(int dealerId) => guard(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/analytics/dealer/$dealerId');
+        return DealerAnalytics.fromJson(res.data!);
+      });
+}
+
+final analyticsRepoProvider = Provider((ref) => AnalyticsRepo(ref.watch(apiClientProvider)));
+
+/// The signed-in exec's month target achievement (check-in home).
+final mySummaryProvider =
+    FutureProvider<SalesSummary>((ref) => ref.watch(analyticsRepoProvider).mySummary());
+
+/// A dealer's month stats + suggestions (dealer session).
+final dealerAnalyticsProvider =
+    FutureProvider.family<DealerAnalytics, int>((ref, dealerId) =>
+        ref.watch(analyticsRepoProvider).dealer(dealerId));
+
+// Unfiltered — used by the Overview dashboard.
 final ordersProvider =
     FutureProvider<List<OrderListItem>>((ref) => ref.watch(ordersRepoProvider).list());
 
 final orderProvider =
     FutureProvider.family<Order, int>((ref, id) => ref.watch(ordersRepoProvider).get(id));
 
+final orderFulfillmentProvider = FutureProvider.family<FulfillmentPreview, int>(
+    (ref, id) => ref.watch(ordersRepoProvider).fulfillment(id));
+
+/// Active filter selections for the Orders page.
+class OrderFilters {
+  final String? status;
+  final int? dealerId;
+  final int? warehouseId;
+  final String? skuCode;
+  final DateTime? from;
+  final DateTime? to;
+  final int? companyId; // admin: filter to one company
+  final int? createdBy; // admin: filter to one salesperson
+
+  const OrderFilters({
+    this.status,
+    this.dealerId,
+    this.warehouseId,
+    this.skuCode,
+    this.from,
+    this.to,
+    this.companyId,
+    this.createdBy,
+  });
+
+  bool get isEmpty =>
+      status == null &&
+      dealerId == null &&
+      warehouseId == null &&
+      skuCode == null &&
+      from == null &&
+      to == null &&
+      companyId == null &&
+      createdBy == null;
+
+  static const _keep = Object();
+  OrderFilters copyWith({
+    Object? status = _keep,
+    Object? dealerId = _keep,
+    Object? warehouseId = _keep,
+    Object? skuCode = _keep,
+    Object? from = _keep,
+    Object? to = _keep,
+    Object? companyId = _keep,
+    Object? createdBy = _keep,
+  }) =>
+      OrderFilters(
+        status: status == _keep ? this.status : status as String?,
+        dealerId: dealerId == _keep ? this.dealerId : dealerId as int?,
+        warehouseId: warehouseId == _keep ? this.warehouseId : warehouseId as int?,
+        skuCode: skuCode == _keep ? this.skuCode : skuCode as String?,
+        from: from == _keep ? this.from : from as DateTime?,
+        to: to == _keep ? this.to : to as DateTime?,
+        companyId: companyId == _keep ? this.companyId : companyId as int?,
+        createdBy: createdBy == _keep ? this.createdBy : createdBy as int?,
+      );
+}
+
+class OrderFiltersNotifier extends Notifier<OrderFilters> {
+  @override
+  OrderFilters build() => const OrderFilters();
+
+  void setStatus(String? v) => state = state.copyWith(status: v);
+  void setDealer(int? v) => state = state.copyWith(dealerId: v);
+  void setWarehouse(int? v) => state = state.copyWith(warehouseId: v);
+  void setSku(String? v) => state = state.copyWith(skuCode: v);
+  void setCompany(int? v) => state = state.copyWith(companyId: v);
+  void setCreatedBy(int? v) => state = state.copyWith(createdBy: v);
+  void setDateRange(DateTime? from, DateTime? to) =>
+      state = state.copyWith(from: from, to: to);
+  void clear() => state = const OrderFilters();
+}
+
+final orderFiltersProvider =
+    NotifierProvider<OrderFiltersNotifier, OrderFilters>(OrderFiltersNotifier.new);
+
+/// Orders filtered by the current [orderFiltersProvider] selections (Orders page).
+final ordersFilteredProvider = FutureProvider<List<OrderListItem>>((ref) {
+  final f = ref.watch(orderFiltersProvider);
+  return ref.watch(ordersRepoProvider).list(
+        status: f.status,
+        dealerId: f.dealerId,
+        warehouseId: f.warehouseId,
+        skuCode: f.skuCode,
+        dateFrom: f.from,
+        dateTo: f.to,
+        companyId: f.companyId,
+        createdBy: f.createdBy,
+      );
+});
+
 final skusProvider =
     FutureProvider<List<Sku>>((ref) => ref.watch(catalogRepoProvider).listSkus());
+
+final categoriesProvider =
+    FutureProvider<List<Category>>((ref) => ref.watch(catalogRepoProvider).listCategories());
 
 final warehousesProvider =
     FutureProvider<List<Warehouse>>((ref) => ref.watch(inventoryRepoProvider).listWarehouses());
@@ -223,6 +464,31 @@ final stockProvider =
 final dealersProvider =
     FutureProvider<List<Dealer>>((ref) => ref.watch(dealersRepoProvider).list());
 
+final companiesProvider =
+    FutureProvider<List<Company>>((ref) => ref.watch(companiesRepoProvider).list());
+
+/// Orders raised **today** for a single dealer — used by the dealer check-in
+/// session. The backend already scopes a salesperson to their own orders +
+/// company; the date bounds narrow it to the current day's visit.
+final dealerOrdersProvider =
+    FutureProvider.family<List<OrderListItem>, int>((ref, dealerId) {
+  final today = DateTime.now();
+  return ref.watch(ordersRepoProvider).list(
+        dealerId: dealerId,
+        dateFrom: today,
+        dateTo: today,
+      );
+});
+
+/// Salespeople for the admin order filter. Only users who can see others' orders
+/// (order:read_all) may read the user list, so anyone else gets an empty list
+/// rather than a 403.
+final usersProvider = FutureProvider<List<AppUser>>((ref) {
+  final user = ref.watch(authProvider).user;
+  if (user == null || !user.can('order:read_all')) return Future.value(const []);
+  return ref.watch(usersRepoProvider).list();
+});
+
 // Lookup maps (id -> entity) derived from the cached lists, for resolving the
 // dealer/sku/warehouse referenced by id on orders and stock rows.
 final dealerMapProvider = Provider<Map<int, Dealer>>((ref) {
@@ -230,9 +496,9 @@ final dealerMapProvider = Provider<Map<int, Dealer>>((ref) {
   return {for (final d in list) d.dealerId: d};
 });
 
-final skuMapProvider = Provider<Map<int, Sku>>((ref) {
+final skuMapProvider = Provider<Map<String, Sku>>((ref) {
   final list = ref.watch(skusProvider).value ?? const [];
-  return {for (final s in list) s.skuId: s};
+  return {for (final s in list) s.skuCode: s};
 });
 
 final warehouseMapProvider = Provider<Map<int, Warehouse>>((ref) {

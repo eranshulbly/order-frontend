@@ -1,6 +1,6 @@
 {
-    "name": "wms_v2_frontend",
-    "short_name": "wms_v2_frontend",
+    "name": "OrderHub",
+    "short_name": "OrderHub",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

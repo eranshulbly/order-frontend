@@ -72,7 +72,9 @@ class AuthNotifier extends Notifier<AuthState> {
       final me = await _fetchMe(token);
       state = AuthState(token: token, user: me);
     } catch (_) {
-      await _storage.delete(key: _kTokenKey);
+      try {
+        await _storage.delete(key: _kTokenKey);
+      } catch (_) {/* ignore */}
       state = AuthState.loggedOut;
     }
   }
@@ -94,13 +96,21 @@ class AuthNotifier extends Notifier<AuthState> {
       );
       final tokens = TokenResponse.fromJson(res.data!);
       final me = await _fetchMe(tokens.accessToken);
-      await _storage.write(key: _kTokenKey, value: tokens.accessToken);
       state = AuthState(token: tokens.accessToken, user: me);
+      // Persisting is best-effort: flutter_secure_storage needs a secure
+      // context (https or localhost). Over plain-http LAN it throws
+      // "Unsupported operation" — the session still works, it just won't
+      // survive a reload.
+      try {
+        await _storage.write(key: _kTokenKey, value: tokens.accessToken);
+      } catch (_) {/* in-memory session only */}
     });
   }
 
   Future<void> logout() async {
-    await _storage.delete(key: _kTokenKey);
+    try {
+      await _storage.delete(key: _kTokenKey);
+    } catch (_) {/* nothing to clear */}
     state = AuthState.loggedOut;
   }
 }
