@@ -86,13 +86,25 @@ class SalesSummary {
   final double target;
   final double? pct;
 
-  const SalesSummary({this.month, required this.sales, required this.target, this.pct});
+  /// Latest sale date loaded at the backend. Sales are imported in batches, so
+  /// this normally trails today — surfaced so a rep knows how current the
+  /// figures are rather than assuming they include today.
+  final DateTime? dataThrough;
+
+  const SalesSummary({
+    this.month,
+    required this.sales,
+    required this.target,
+    this.pct,
+    this.dataThrough,
+  });
 
   factory SalesSummary.fromJson(Map<String, dynamic> j) => SalesSummary(
         month: j['month'] as String?,
         sales: _toDouble(j['sales']) ?? 0,
         target: _toDouble(j['target']) ?? 0,
         pct: _toDouble(j['pct']),
+        dataThrough: DateTime.tryParse((j['data_through'] ?? '') as String),
       );
 }
 
@@ -105,6 +117,7 @@ class PartSuggestion {
   final String itemCode;
   final String? description;
   final String? partGroup;
+  final String? scheme; // commercial scheme; 'PG' = targeted at part-group level
   final double groupSold; // dealer's qty in this part-group this month
   final double groupTarget; // dealer's target_qty for this group
   final double groupGap; // target − sold (how far behind)
@@ -119,6 +132,7 @@ class PartSuggestion {
     required this.itemCode,
     this.description,
     this.partGroup,
+    this.scheme,
     required this.groupSold,
     required this.groupTarget,
     required this.groupGap,
@@ -134,6 +148,7 @@ class PartSuggestion {
         itemCode: j['item_code'].toString(),
         description: j['description'] as String?,
         partGroup: j['part_group'] as String?,
+        scheme: j['scheme'] as String?,
         groupSold: _toDouble(j['group_sold']) ?? 0,
         groupTarget: _toDouble(j['group_target']) ?? 0,
         groupGap: _toDouble(j['group_gap']) ?? 0,
@@ -272,6 +287,12 @@ class Dealer {
   final String? phone;
   final String? town;
   final String status;
+  final double? latitude;
+  final double? longitude;
+
+  /// 'stored' — coordinates on file; 'pending' — a capture awaits admin
+  /// approval; 'missing' — offer the rep the location-capture action.
+  final String locationStatus;
 
   const Dealer({
     required this.dealerId,
@@ -281,7 +302,13 @@ class Dealer {
     this.phone,
     this.town,
     required this.status,
+    this.latitude,
+    this.longitude,
+    this.locationStatus = 'stored',
   });
+
+  bool get needsLocation => locationStatus == 'missing';
+  bool get locationPending => locationStatus == 'pending';
 
   /// What to render wherever a dealer code is shown.
   String get displayCode => dealerCode ?? 'DLR-$dealerId';
@@ -294,6 +321,11 @@ class Dealer {
         phone: j['phone'] as String?,
         town: j['town'] as String?,
         status: j['status'] as String,
+        latitude: _toDouble(j['latitude']),
+        longitude: _toDouble(j['longitude']),
+        // Older builds of the API don't send this; assume 'stored' so the
+        // capture action stays hidden rather than prompting for every dealer.
+        locationStatus: (j['location_status'] as String?) ?? 'stored',
       );
 }
 

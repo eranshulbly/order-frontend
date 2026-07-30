@@ -403,8 +403,13 @@ void _openNewOrder(BuildContext context, WidgetRef ref) =>
 /// then launches that flow. Every user gets both options. [presetDealer] fixes
 /// the dealer, used during a dealer check-in.
 void openNewOrder(BuildContext context, WidgetRef ref, {Dealer? presetDealer}) {
-  final dealers = ref.read(dealersProvider).value ?? const [];
-  if (presetDealer == null && dealers.isEmpty) {
+  // Block only when the list has actually loaded and is empty. `.value` is also
+  // null while the request is in flight, so testing it alone turns "not loaded
+  // yet" into "none exist" — which on a first tap wrongly refuses to open.
+  final dealersAsync = ref.read(dealersProvider);
+  if (presetDealer == null &&
+      dealersAsync.hasValue &&
+      (dealersAsync.value ?? const []).isEmpty) {
     showSnack(context, 'Add a dealer first', isError: true);
     return;
   }
@@ -441,10 +446,14 @@ void openNewOrder(BuildContext context, WidgetRef ref, {Dealer? presetDealer}) {
             title: const Text('Pick products'),
             subtitle: const Text('Build the order from the product list'),
             onTap: () {
-              final skus = (ref.read(skusProvider).value ?? const <Sku>[])
-                  .where((s) => s.isActive)
-                  .toList();
-              if (skus.isEmpty) {
+              // Same "loaded and empty" test as for dealers above: while the
+              // catalog is still loading we open the flow anyway, because
+              // CreateOrderFlow shows a spinner and a retry on failure. Only a
+              // catalog we know to be empty is worth refusing on.
+              final skusAsync = ref.read(skusProvider);
+              final loadedEmpty = skusAsync.hasValue &&
+                  !(skusAsync.value ?? const <Sku>[]).any((s) => s.isActive);
+              if (loadedEmpty) {
                 Navigator.of(sheetCtx).pop();
                 showSnack(context, 'Add a product first', isError: true);
                 return;

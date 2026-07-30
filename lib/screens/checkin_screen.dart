@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../core/location.dart';
 import '../core/theme.dart';
@@ -24,11 +25,54 @@ class CheckInScreen extends ConsumerStatefulWidget {
 class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   int? _dealerId;
   bool _busy = false;
+  bool _capturingLocation = false;
 
-  Future<void> _showLocationBlocked(LocationException e) async {
+  /// Photograph the dealer's shopfront and send it, with the device's GPS fix,
+  /// for admin approval. Camera only — a gallery pick could be any old photo
+  /// taken anywhere, which defeats the point of proving where the shop is.
+  Future<void> _captureDealerLocation(Dealer dealer) async {
+    setState(() => _capturingLocation = true);
+    try {
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (shot == null) return; // cancelled at the camera
+
+      final Fix fix;
+      try {
+        fix = await locationService.current();
+      } on LocationException catch (e) {
+        if (mounted) await _showLocationBlocked(e, retry: false);
+        return;
+      }
+
+      await ref.read(dealersRepoProvider).submitLocationPhoto(
+            dealerId: dealer.dealerId,
+            photoPath: shot.path,
+            latitude: fix.latitude,
+            longitude: fix.longitude,
+            accuracyM: fix.accuracyM,
+          );
+      // Reflect the new 'pending' status without a manual refresh.
+      ref.invalidate(dealersProvider);
+      if (mounted) {
+        showSnack(context, 'Location sent for admin approval.');
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _capturingLocation = false);
+    }
+  }
+
+  /// [retry] re-runs check-in on "Try again"; the location-capture path passes
+  /// false, since retrying there would need a fresh photo too.
+  Future<void> _showLocationBlocked(LocationException e, {bool retry = true}) async {
     final canOpenSettings = e.reason == LocationFailure.deniedForever ||
         e.reason == LocationFailure.serviceDisabled;
-    final retry = await showDialog<bool>(
+    final again = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Location required'),
@@ -49,7 +93,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         ],
       ),
     );
-    if (retry == true && mounted) await _checkIn();
+    if (retry && again == true && mounted) await _checkIn();
   }
 
   Future<void> _checkIn() async {
@@ -83,10 +127,19 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     }
   }
 
+  /// Nothing to prompt for once coordinates are on file.
+  bool _locationKnown(Dealer d) => d.locationStatus == 'stored';
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     final dealers = ref.watch(dealersProvider).value ?? const <Dealer>[];
+    Dealer? found;
+    for (final d in dealers) {
+      if (d.dealerId == _dealerId) found = d;
+    }
+    // final, so it stays promoted inside the callback below.
+    final selected = found;
 
     return Scaffold(
       appBar: AppBar(
@@ -174,6 +227,15 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                       ],
                       onSelected: (v) => setState(() => _dealerId = v),
                     ),
+                    // Only for dealers the backend has no coordinates for.
+                    if (selected != null && !_locationKnown(selected)) ...[
+                      const SizedBox(height: 14),
+                      _LocationPrompt(
+                        dealer: selected,
+                        busy: _capturingLocation,
+                        onCapture: () => _captureDealerLocation(selected),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     FilledButton.icon(
                       onPressed: (_dealerId == null || _busy) ? null : _checkIn,
@@ -201,6 +263,79 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Shown under the dealer picker when the backend holds no coordinates for the
+/// selected dealer: invites the rep to photograph the shopfront so an admin can
+/// approve it as that dealer's location. Once submitted it shows the pending
+/// state instead, so a rep doesn't send the same dealer twice.
+class _LocationPrompt extends StatelessWidget {
+  const _LocationPrompt({
+    required this.dealer,
+    required this.busy,
+    required this.onCapture,
+  });
+
+  final Dealer dealer;
+  final bool busy;
+  final VoidCallback onCapture;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = dealer.locationPending;
+    final color = pending ? AppTheme.green : AppTheme.amber;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(pending ? Icons.hourglass_top : Icons.wrong_location_outlined,
+                  size: 18, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  pending
+                      ? 'Location sent — waiting for admin approval.'
+                      : "This dealer's location isn't recorded yet.",
+                  style: const TextStyle(fontSize: 12.5, height: 1.35),
+                ),
+              ),
+            ],
+          ),
+          if (!pending) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: busy ? null : onCapture,
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+              icon: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.add_a_photo_outlined, size: 18),
+              label: Text(busy ? 'Sending…' : 'Capture location photo'),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Photograph the shopfront. Your GPS position is attached and sent '
+              'for approval.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+            ),
+          ],
+        ],
       ),
     );
   }

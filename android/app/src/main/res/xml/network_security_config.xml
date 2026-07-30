@@ -4,9 +4,15 @@
   Android blocks cleartext by default (API 28+). Rather than switching cleartext
   on globally, it is permitted only for the hosts we actually talk to:
 
-    192.168.0.139 — the dev machine on the office/home Wi-Fi
+    192.168.1.14  — the dev machine's current LAN address
+    192.168.0.139 — a previous address (kept so older builds keep working)
     10.0.2.2      — the host loopback as seen from the Android emulator
     localhost     — on-device testing
+
+  NOTE: these are DHCP addresses, so the dev machine's IP changes when it joins
+  a different network — and when it does, both this list and the API_BASE_URL
+  baked into the APK must be updated or the app silently fails to connect.
+  A DHCP reservation (or a real hostname) removes this whole class of breakage.
 
   Everything else still requires HTTPS. When the API moves behind a real
   hostname with TLS, delete this file and the manifest's
@@ -14,6 +20,7 @@
 -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.1.14</domain>
         <domain includeSubdomains="false">192.168.0.139</domain>
         <domain includeSubdomains="false">10.0.2.2</domain>
         <domain includeSubdomains="false">localhost</domain>

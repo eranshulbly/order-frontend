@@ -148,8 +148,23 @@ class CatalogRepo {
   CatalogRepo(this._dio);
   final Dio _dio;
 
-  Future<List<Sku>> listSkus() => guard(() async {
-        final res = await _dio.get<List<dynamic>>('/catalog/skus');
+  /// [workingSet] limits the result to parts a rep actually deals with (sold in
+  /// the last 6 months, or in this month's target groups) — ~1.8k rows the app
+  /// can hold and search locally. [q] searches the whole catalog server-side,
+  /// for the long tail outside that set. The endpoint defaults to 100 rows, so
+  /// [limit] must be passed explicitly for anything larger.
+  Future<List<Sku>> listSkus({
+    bool workingSet = false,
+    String? q,
+    int limit = 100,
+  }) =>
+      guard(() async {
+        final res = await _dio.get<List<dynamic>>('/catalog/skus', queryParameters: {
+          'active_only': 'true',
+          'limit': limit,
+          if (workingSet) 'working_set': 'true',
+          if (q != null && q.isNotEmpty) 'q': q,
+        });
         return res.data!.map((e) => Sku.fromJson(e)).toList();
       });
 
@@ -283,6 +298,30 @@ class DealersRepo {
           'gstin': gstin,
         });
         return Dealer.fromJson(res.data!);
+      });
+
+  /// Submit a proof-of-location photo for a dealer with no coordinates on file.
+  /// The photo goes to an admin for approval; on approval the coordinates are
+  /// written to the dealer and the image is deleted. The API refuses (409) if
+  /// the dealer already has a location or a submission already awaits review.
+  Future<void> submitLocationPhoto({
+    required int dealerId,
+    required String photoPath,
+    required double latitude,
+    required double longitude,
+    double? accuracyM,
+    String? note,
+  }) =>
+      guard(() async {
+        final form = FormData.fromMap({
+          'latitude': latitude,
+          'longitude': longitude,
+          'accuracy_m': ?accuracyM,
+          if (note != null && note.isNotEmpty) 'note': note,
+          'photo': await MultipartFile.fromFile(photoPath),
+        });
+        await _dio.post<Map<String, dynamic>>(
+            '/dealers/$dealerId/location-photo', data: form);
       });
 }
 
@@ -449,8 +488,24 @@ final ordersFilteredProvider = FutureProvider<List<OrderListItem>>((ref) {
       );
 });
 
-final skusProvider =
-    FutureProvider<List<Sku>>((ref) => ref.watch(catalogRepoProvider).listSkus());
+/// The local working set — parts sold recently or under this month's targets
+/// (~1.8k rows, ~480KB). Small enough to fetch once and filter in-memory, which
+/// keeps typing instant. Previously this fetched the endpoint's default 100
+/// rows, so every screen showing products saw only the alphabetically-first 100
+/// of ~59k. Parts outside this set are found via [skuSearchProvider].
+final skusProvider = FutureProvider<List<Sku>>(
+    (ref) => ref.watch(catalogRepoProvider).listSkus(workingSet: true, limit: 5000));
+
+/// Whole-catalog search, for parts outside the working set. Keyed on the query;
+/// callers should debounce before changing the key so each keystroke doesn't
+/// fire a request. Empty/short queries resolve to nothing rather than pulling
+/// the catalog down.
+final skuSearchProvider =
+    FutureProvider.family<List<Sku>, String>((ref, query) async {
+  final q = query.trim();
+  if (q.length < 2) return const <Sku>[];
+  return ref.watch(catalogRepoProvider).listSkus(q: q, limit: 50);
+});
 
 final categoriesProvider =
     FutureProvider<List<Category>>((ref) => ref.watch(catalogRepoProvider).listCategories());

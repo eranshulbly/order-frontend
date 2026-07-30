@@ -21,8 +21,17 @@ class DealerSessionScreen extends ConsumerStatefulWidget {
   ConsumerState<DealerSessionScreen> createState() => _DealerSessionScreenState();
 }
 
+/// The two panes of a dealer visit, switched by the Stats/Orders buttons.
+enum _Tab { stats, orders }
+
+/// Within Stats, the two suggestion lists. Kept as tabs rather than stacked so
+/// a rep doesn't scroll past a long GROW list to reach the opportunities.
+enum _StatsTab { target, newOpportunity }
+
 class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen> {
   bool _checkingOut = false;
+  _Tab _tab = _Tab.stats;
+  _StatsTab _statsTab = _StatsTab.target;
 
   Dealer? _dealerFor(int dealerId) {
     for (final d in ref.read(dealersProvider).value ?? const <Dealer>[]) {
@@ -109,7 +118,12 @@ class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen> {
         label: const Text('New order'),
       ),
       body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(dealerOrdersProvider(visit.dealerId)),
+        // Refresh whichever pane is showing; both are cheap and the user
+        // expects a pull to reload what they're looking at.
+        onRefresh: () async {
+          ref.invalidate(dealerOrdersProvider(visit.dealerId));
+          ref.invalidate(dealerAnalyticsProvider(visit.dealerId));
+        },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
@@ -120,68 +134,114 @@ class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen> {
               onCheckOut: _checkOut,
             ),
             const SizedBox(height: 16),
-            // This dealer's month target achievement + part suggestions.
-            ref.watch(dealerAnalyticsProvider(visit.dealerId)).when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (_, _) => const SizedBox.shrink(),
-                  data: (a) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AchievementCard(title: 'This dealer this month', summary: a.summary),
-                      if (a.grow.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        const SectionLabel('GROW — SELL MORE OF WHAT THEY BUY'),
-                        const SizedBox(height: 8),
-                        for (final g in groupSuggestions(a.grow))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: SuggestionGroupCard(group: g, grow: true),
-                          ),
-                      ],
-                      if (a.newOpportunity.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        const SectionLabel('NEW OPPORTUNITIES — PEERS BUY, THEY DON’T'),
-                        const SizedBox(height: 8),
-                        for (final g in groupSuggestions(a.newOpportunity))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: SuggestionGroupCard(group: g, grow: false),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-            const SizedBox(height: 16),
-            const SectionLabel("TODAY'S ORDERS AT THIS DEALER"),
-            const SizedBox(height: 8),
-            AsyncValueView<List<OrderListItem>>(
-              value: ordersAsync,
-              onRetry: () => ref.invalidate(dealerOrdersProvider(visit.dealerId)),
-              builder: (orders) {
-                if (orders.isEmpty) {
-                  return const Card(
-                      child: EmptyState('No orders raised here today yet.'));
-                }
-                return Column(
-                  children: [
-                    for (final o in orders)
-                      OrderCard(
-                        order: o,
-                        dealer: visit.dealerName ?? 'Dealer #${o.dealerId}',
-                        warehouse: null,
-                        onTap: () => openOrderDetail(context, ref, o.orderId),
-                      ),
-                  ],
-                );
-              },
+            SegmentedButton<_Tab>(
+              segments: const [
+                ButtonSegment(
+                    value: _Tab.stats,
+                    icon: Icon(Icons.insights),
+                    label: Text('Stats')),
+                ButtonSegment(
+                    value: _Tab.orders,
+                    icon: Icon(Icons.receipt_long),
+                    label: Text('Orders')),
+              ],
+              selected: {_tab},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => setState(() => _tab = s.first),
             ),
+            const SizedBox(height: 16),
+            if (_tab == _Tab.stats)
+              _stats(visit.dealerId)
+            else
+              _orders(visit, ordersAsync),
             const SizedBox(height: 80), // clear the FAB
           ],
         ),
       ),
+    );
+  }
+
+  /// Stats pane — this dealer's month target achievement + part suggestions.
+  Widget _stats(int dealerId) {
+    return ref.watch(dealerAnalyticsProvider(dealerId)).when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (_, _) => const SizedBox.shrink(),
+          data: (a) {
+            final isTarget = _statsTab == _StatsTab.target;
+            final list = isTarget ? a.grow : a.newOpportunity;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AchievementCard(title: 'This dealer this month', summary: a.summary),
+                const SizedBox(height: 16),
+                SegmentedButton<_StatsTab>(
+                  segments: const [
+                    ButtonSegment(value: _StatsTab.target, label: Text('Target')),
+                    ButtonSegment(
+                        value: _StatsTab.newOpportunity,
+                        label: Text('New opportunity')),
+                  ],
+                  selected: {_statsTab},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => setState(() => _statsTab = s.first),
+                ),
+                const SizedBox(height: 12),
+                // The tab names the list, so the old section headers are gone;
+                // this keeps the "why these parts" hint without a full label.
+                SectionLabel(isTarget
+                    ? 'SELL MORE OF WHAT THEY BUY'
+                    : 'PEERS BUY THESE, THEY DON’T'),
+                const SizedBox(height: 8),
+                if (list.isEmpty)
+                  Card(
+                    child: EmptyState(isTarget
+                        ? 'Nothing to grow — this dealer is on target everywhere.'
+                        : 'No new opportunities from peer dealers right now.'),
+                  )
+                else
+                  for (final g in groupSuggestions(list))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: SuggestionGroupCard(group: g, grow: isTarget),
+                    ),
+              ],
+            );
+          },
+        );
+  }
+
+  /// Orders pane — the orders raised at this dealer today.
+  Widget _orders(DealerVisit visit, AsyncValue<List<OrderListItem>> ordersAsync) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The tab says "Orders"; this keeps the today-only scope explicit.
+        const SectionLabel("TODAY'S ORDERS AT THIS DEALER"),
+        const SizedBox(height: 8),
+        AsyncValueView<List<OrderListItem>>(
+          value: ordersAsync,
+          onRetry: () => ref.invalidate(dealerOrdersProvider(visit.dealerId)),
+          builder: (orders) {
+            if (orders.isEmpty) {
+              return const Card(child: EmptyState('No orders raised here today yet.'));
+            }
+            return Column(
+              children: [
+                for (final o in orders)
+                  OrderCard(
+                    order: o,
+                    dealer: visit.dealerName ?? 'Dealer #${o.dealerId}',
+                    warehouse: null,
+                    onTap: () => openOrderDetail(context, ref, o.orderId),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }

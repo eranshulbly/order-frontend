@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,6 +32,11 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   final Map<String, int> _cart = {}; // skuCode -> quantity
   String _dealerQ = '';
   String _productQ = '';
+
+  /// Query currently delegated to the server, set only when the local working
+  /// set has no match. Empty means "local results are enough".
+  String _remoteQ = '';
+  Timer? _searchDebounce;
   int? _categoryId; // null = all categories
   bool _submitting = false;
   Order? _created;
@@ -45,6 +52,13 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
         _cart[sku] = q;
       }
     });
+  }
+
+  @override
+  void dispose() {
+    // Otherwise a pending debounce fires setState after the flow is closed.
+    _searchDebounce?.cancel();
+    super.dispose();
   }
 
   void _back() {
@@ -196,30 +210,64 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   // Step 1 — catalog
   // --------------------------------------------------------------------------
   Widget _catalogStep() {
-    final skus = (ref.watch(skusProvider).value ?? const <Sku>[])
-        .where((s) => s.isActive)
-        .toList();
-    final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
-    final stock = ref.watch(stockProvider).value ?? const <Stock>[];
-    final onHand = <String, int>{};
-    for (final s in stock) {
-      onHand[s.skuCode] = (onHand[s.skuCode] ?? 0) + s.quantity;
-    }
+    // Gate on the catalog itself: reading `.value` alone renders "still loading"
+    // and "the request failed" identically to "no products", which on a first
+    // open (nothing cached yet) looks like an empty catalog. Categories and
+    // stock stay best-effort — the list is usable without chips or stock counts.
+    return AsyncValueView<List<Sku>>(
+      value: ref.watch(skusProvider),
+      onRetry: () => ref.invalidate(skusProvider),
+      builder: (all) => _catalog(all.where((s) => s.isActive).toList()),
+    );
+  }
 
+  /// Local filter over the working set — category chip plus name/code substring.
+  List<Sku> _filter(List<Sku> skus, String q) => skus.where((s) {
+        if (_categoryId != null && s.categoryId != _categoryId) return false;
+        if (q.isEmpty) return true;
+        return s.name.toLowerCase().contains(q) ||
+            s.skuCode.toLowerCase().contains(q);
+      }).toList();
+
+  /// After the user stops typing, fall back to the server only when the local
+  /// working set has nothing for this query — the whole point of holding 1.8k
+  /// parts on the device is that the common case never hits the network.
+  void _maybeSearchRemote() {
+    final q = _productQ.trim();
+    final local = _filter(
+        (ref.read(skusProvider).value ?? const <Sku>[])
+            .where((s) => s.isActive)
+            .toList(),
+        q.toLowerCase());
+    final next = (q.length >= 2 && local.isEmpty) ? q : '';
+    if (next != _remoteQ && mounted) setState(() => _remoteQ = next);
+  }
+
+  Widget _catalog(List<Sku> skus) {
+    final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
+    final categorised =
+        categories.isNotEmpty && skus.any((s) => s.categoryId != null);
     final q = _productQ.trim().toLowerCase();
-    final list = skus.where((s) {
-      if (_categoryId != null && s.categoryId != _categoryId) return false;
-      if (q.isEmpty) return true;
-      return s.name.toLowerCase().contains(q) ||
-          s.skuCode.toLowerCase().contains(q);
-    }).toList();
+    final local = _filter(skus, q);
+
+    // Only consulted when the local set came up empty (see _maybeSearchRemote).
+    final remote = _remoteQ.isEmpty ? null : ref.watch(skuSearchProvider(_remoteQ));
+    final list = local.isNotEmpty ? local : (remote?.value ?? const <Sku>[]);
+    final searching = local.isEmpty && remote != null && remote.isLoading;
+    final fromServer = local.isEmpty && list.isNotEmpty;
 
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: TextField(
-            onChanged: (v) => setState(() => _productQ = v),
+            onChanged: (v) {
+              setState(() => _productQ = v);
+              // Debounced so a burst of keystrokes fires at most one request.
+              _searchDebounce?.cancel();
+              _searchDebounce =
+                  Timer(const Duration(milliseconds: 350), _maybeSearchRemote);
+            },
             textInputAction: TextInputAction.search,
             decoration: const InputDecoration(
               hintText: 'Search products or code',
@@ -227,51 +275,61 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
             ),
           ),
         ),
-        // Category filter chips.
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              _FilterChip(
-                label: 'All',
-                selected: _categoryId == null,
-                onTap: () => setState(() => _categoryId = null),
-              ),
-              for (final c in categories)
+        // Category filter chips — hidden while no product carries a category,
+        // since every chip would then filter the list down to nothing. They
+        // reappear on their own once products are assigned categories.
+        if (categorised)
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
                 _FilterChip(
-                  label: c.name,
-                  selected: _categoryId == c.categoryId,
-                  onTap: () => setState(() => _categoryId = c.categoryId),
+                  label: 'All',
+                  selected: _categoryId == null,
+                  onTap: () => setState(() => _categoryId = null),
                 ),
-            ],
+                for (final c in categories)
+                  _FilterChip(
+                    label: c.name,
+                    selected: _categoryId == c.categoryId,
+                    onTap: () => setState(() => _categoryId = c.categoryId),
+                  ),
+              ],
+            ),
           ),
-        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              '${list.length} product${list.length == 1 ? '' : 's'}'
-              '${q.isEmpty ? '' : ' for "$_productQ"'}',
+              searching
+                  ? 'Searching full catalogue…'
+                  : '${list.length} product${list.length == 1 ? '' : 's'}'
+                      '${q.isEmpty ? '' : ' for "$_productQ"'}'
+                      '${fromServer ? ' · from full catalogue' : ''}',
               style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
             ),
           ),
         ),
         Expanded(
-          child: list.isEmpty
-              ? const _CenterHint(icon: Icons.search_off, text: 'No products match')
-              : ListView.separated(
+          child: searching
+              ? const Center(child: CircularProgressIndicator())
+              : list.isEmpty
+                  ? _CenterHint(
+                      icon: Icons.search_off,
+                      text: _productQ.trim().length < 2
+                          ? 'No products match'
+                          : 'No product found for "$_productQ"')
+                  : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   itemCount: list.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (_, i) {
                     final s = list[i];
-                    final avail = onHand[s.skuCode] ?? 0;
                     return _ProductCard(
                       sku: s,
-                      available: avail,
                       qty: _cart[s.skuCode] ?? 0,
                       onSet: (v) => _setQty(s.skuCode, v),
                     );
@@ -643,18 +701,15 @@ class _FilterChip extends StatelessWidget {
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.sku,
-    required this.available,
     required this.qty,
     required this.onSet,
   });
   final Sku sku;
-  final int available;
   final int qty;
   final ValueChanged<int> onSet;
 
   @override
   Widget build(BuildContext context) {
-    final inStock = available > 0;
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -674,11 +729,6 @@ class _ProductCard extends StatelessWidget {
                     '${sku.skuCode}${sku.uom != null ? ' · per ${sku.uom}' : ''}'
                     '${sku.price != null ? ' · ${Fmt.money(sku.price)}' : ''}',
                     style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                  const SizedBox(height: 8),
-                  StatusBadge(
-                    inStock ? 'approved' : 'submitted',
-                    label: inStock ? 'In stock' : 'Out of stock',
                   ),
                 ],
               ),
