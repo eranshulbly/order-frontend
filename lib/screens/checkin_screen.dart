@@ -133,7 +133,8 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final dealers = ref.watch(dealersProvider).value ?? const <Dealer>[];
+    final dealersAsync = ref.watch(dealersProvider);
+    final dealers = dealersAsync.value ?? const <Dealer>[];
     Dealer? found;
     for (final d in dealers) {
       if (d.dealerId == _dealerId) found = d;
@@ -227,6 +228,14 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                       ],
                       onSelected: (v) => setState(() => _dealerId = v),
                     ),
+                    // The picker alone can't distinguish "still loading" from
+                    // "your account has no dealers" from "the request failed" —
+                    // all three render as an empty list. Say which it is.
+                    if (dealers.isEmpty)
+                      _DealerListNote(
+                        state: dealersAsync,
+                        onRetry: () => ref.invalidate(dealersProvider),
+                      ),
                     // Only for dealers the backend has no coordinates for.
                     if (selected != null && !_locationKnown(selected)) ...[
                       const SizedBox(height: 14),
@@ -263,6 +272,67 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Explains an empty dealer picker: still loading, genuinely empty, or failed.
+/// Without this a rep sees a picker they can't use and no reason why.
+class _DealerListNote extends StatelessWidget {
+  const _DealerListNote({required this.state, required this.onRetry});
+
+  final AsyncValue<List<Dealer>> state;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, text, color, canRetry) = switch (state) {
+      AsyncValue(hasError: true, :final error) => (
+          Icons.error_outline,
+          '$error',
+          AppTheme.red,
+          true,
+        ),
+      AsyncValue(isLoading: true) => (
+          Icons.hourglass_top,
+          'Loading dealers…',
+          const Color(0xFF6B7280),
+          false,
+        ),
+      _ => (
+          Icons.info_outline,
+          'No dealers are assigned to you yet. Ask an admin to add dealers to '
+              'your account.',
+          AppTheme.amber,
+          true,
+        ),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 12.5, height: 1.35, color: Color(0xFF6B7280)),
+            ),
+          ),
+          if (canRetry)
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Retry', style: TextStyle(fontSize: 12.5)),
+            ),
+        ],
       ),
     );
   }

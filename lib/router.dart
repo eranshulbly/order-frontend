@@ -43,6 +43,11 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       if (auth.initializing) return loc == '/splash' ? null : '/splash';
 
+      // The session couldn't be verified because the server didn't answer. Hold
+      // on the splash — it renders the reason plus retry / sign-out — rather
+      // than bouncing to login, which would look like the session had expired.
+      if (auth.restoreError != null) return loc == '/splash' ? null : '/splash';
+
       final atLogin = loc == '/login';
       if (!auth.isAuthed) return atLogin ? null : '/login';
 

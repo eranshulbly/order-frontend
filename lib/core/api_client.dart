@@ -22,6 +22,15 @@ class ApiException implements Exception {
         e.type == DioExceptionType.connectionTimeout) {
       message = 'Cannot reach the server. Is the backend running at '
           '${AppConfig.apiBaseUrl}?';
+    } else if (e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout) {
+      // The server accepted the connection but didn't finish answering. Usually
+      // its database is unreachable — that stalls a request far longer than a
+      // phone should wait. Dio's own message here is a raw duration dump, so
+      // replace it with something a rep in the field can act on.
+      message = 'The server at ${AppConfig.apiBaseUrl} accepted the connection '
+          'but did not respond in time. It may be starting up, or its database '
+          'may be unavailable.';
     } else {
       message = res?.statusCode != null ? 'HTTP ${res!.statusCode}' : (e.message ?? 'Request failed');
     }
