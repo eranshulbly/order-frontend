@@ -30,15 +30,15 @@ class _LifecycleSheet extends StatelessWidget {
             children: [
               Text(who.toUpperCase(),
                   style: const TextStyle(
-                      fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
+                      fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF9A9C92))),
               const SizedBox(height: 4),
               Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
               const SizedBox(height: 2),
-              Text(desc, style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5)),
+              Text(desc, style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 12.5)),
             ],
           ),
         );
-    const arrow = Icon(Icons.arrow_downward, color: Color(0xFF94A3B8));
+    const arrow = Icon(Icons.arrow_downward, color: Color(0xFF9A9C92));
 
     return SafeArea(
       child: ConstrainedBox(
@@ -56,9 +56,9 @@ class _LifecycleSheet extends StatelessWidget {
                   const SizedBox(height: 2),
                   const Text(
                       'How a request moves from Pending to a decision — and why parallel orders stay safe.',
-                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+                      style: TextStyle(color: Color(0xFF4A4D48), fontSize: 13)),
                   const SizedBox(height: 16),
-                  node(const Color(0xFFE2E8F0), 'Person', 'Pending',
+                  node(const Color(0xFFEBE8E1), 'Person', 'Pending',
                       'Rep submits the request. Nothing promised; it waits in the approver’s queue.'),
                   const Center(child: arrow),
                   const SizedBox(height: 10),
@@ -72,7 +72,7 @@ class _LifecycleSheet extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEEF2FF),
+                      color: const Color(0xFFE3EEEF),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Column(
@@ -86,7 +86,7 @@ class _LifecycleSheet extends StatelessWidget {
                           'once without clashing. Stock is only committed at Confirmed, where '
                           'Available (on-hand minus committed) drops. That one boundary keeps '
                           'concurrent ordering safe and the dealer’s expectation honest.',
-                          style: TextStyle(color: Color(0xFF334155), fontSize: 12.5, height: 1.45),
+                          style: TextStyle(color: Color(0xFF4A4D48), fontSize: 12.5, height: 1.45),
                         ),
                       ],
                     ),

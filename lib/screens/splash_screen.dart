@@ -99,7 +99,7 @@ class _Connecting extends StatelessWidget {
           Text(
             'Waiting for ${AppConfig.apiBaseUrl}',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF76796F)),
           ),
         ],
       ],
@@ -135,13 +135,13 @@ class _RestoreFailed extends StatelessWidget {
         Text(
           message,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 13.5, color: Color(0xFF6B7280), height: 1.4),
+          style: const TextStyle(fontSize: 13.5, color: Color(0xFF76796F), height: 1.4),
         ),
         const SizedBox(height: 6),
         Text(
           AppConfig.apiBaseUrl,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: Color(0xFF9AA0AA)),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF9A9C92)),
         ),
         const SizedBox(height: 24),
         FilledButton.icon(

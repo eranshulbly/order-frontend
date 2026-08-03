@@ -68,7 +68,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
             Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             if (sub != null)
               Text(sub,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF4A4D48)),
                   overflow: TextOverflow.ellipsis),
           ],
         ),
@@ -118,7 +118,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
         ),
         const SizedBox(height: 12),
         Text(_dq.isEmpty ? 'All dealers' : '${list.length} result(s)',
-            style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+            style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 12)),
         const SizedBox(height: 8),
         for (final d in list)
           Card(
@@ -179,7 +179,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
         ),
         const SizedBox(height: 12),
         Text('${list.length} product(s)',
-            style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+            style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 12)),
         const SizedBox(height: 4),
         for (final s in list) _productCard(s),
         if (list.isEmpty) const EmptyState('No products match'),
@@ -203,7 +203,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
                   Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
                   Text('${s.skuCode} · per ${s.uom ?? 'unit'}',
-                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                      style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 12)),
                   const SizedBox(height: 8),
                   StatusBadge(inStock ? 'active' : 'submitted',
                       label: inStock ? 'In stock' : 'Out of stock'),
@@ -275,7 +275,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
                                   style: const TextStyle(fontWeight: FontWeight.w600)),
                               Text(code,
                                   style: const TextStyle(
-                                      color: Color(0xFF64748B), fontSize: 12)),
+                                      color: Color(0xFF4A4D48), fontSize: 12)),
                             ],
                           ),
                         ),
@@ -330,7 +330,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text('${_dealer?.name} · $_submittedId',
-              style: const TextStyle(color: Color(0xFF64748B))),
+              style: const TextStyle(color: Color(0xFF4A4D48))),
           const SizedBox(height: 10),
           const StatusBadge('submitted', label: 'Pending'),
           const SizedBox(height: 20),
@@ -340,7 +340,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
               child: Text(
                 'We’ll confirm quantities and dispatch after review. You’ll be told '
                 'of any cut or held line, with the reason.',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                style: TextStyle(color: Color(0xFF4A4D48), fontSize: 13),
               ),
             ),
           ),
@@ -375,7 +375,7 @@ class _OrderTakerFlowState extends ConsumerState<OrderTakerFlow> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('$lines line${lines == 1 ? '' : 's'}',
-                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+                    style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 13)),
                 Text('$_cartUnits unit${_cartUnits == 1 ? '' : 's'}',
                     style: const TextStyle(fontWeight: FontWeight.w600)),
               ],
@@ -431,7 +431,7 @@ class _Stepper extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFcbd5e1)),
+        border: Border.all(color: const Color(0xFFDCD9D0)),
         borderRadius: BorderRadius.circular(9),
       ),
       child: Row(

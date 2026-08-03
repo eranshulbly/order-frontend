@@ -129,7 +129,7 @@ class _EditOrderSheetState extends ConsumerState<EditOrderSheet> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text('Nothing else to add.',
-                      style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+                      style: TextStyle(fontSize: 12.5, color: Color(0xFF76796F))),
                 )
               else
                 for (final s in available)
@@ -138,7 +138,7 @@ class _EditOrderSheetState extends ConsumerState<EditOrderSheet> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(s.name, style: const TextStyle(fontSize: 14)),
                     subtitle: Text(s.skuCode,
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF76796F))),
                     trailing: TextButton(
                       onPressed: () => setState(() {
                         _qty[s.skuCode] = 1;
@@ -211,7 +211,7 @@ class _EditLine extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 Text(skuCode,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF76796F))),
               ],
             ),
           ),

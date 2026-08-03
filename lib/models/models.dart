@@ -127,6 +127,10 @@ class PartSuggestion {
   final double dealerLast6m; // this part's qty for the dealer over the prior 6 months
   final int? peerDealers; // new: peer dealers buying this part
   final double? peerQty; // new: peers' total qty of this part
+  /// New: what comparable dealers SPENT on this product over the 6-month window.
+  /// This is what ranks the opportunity list — the product master carries no
+  /// price, so cost can only come from the sales feed.
+  final double? peerAmount;
 
   const PartSuggestion({
     required this.itemCode,
@@ -142,6 +146,7 @@ class PartSuggestion {
     this.dealerLast6m = 0,
     this.peerDealers,
     this.peerQty,
+    this.peerAmount,
   });
 
   factory PartSuggestion.fromJson(Map<String, dynamic> j) => PartSuggestion(
@@ -158,28 +163,138 @@ class PartSuggestion {
         dealerLast6m: _toDouble(j['dealer_last6m']) ?? 0,
         peerDealers: j['peer_dealers'] == null ? null : _toInt(j['peer_dealers']),
         peerQty: _toDouble(j['peer_qty']),
+        peerAmount: _toDouble(j['peer_amount']),
       );
 }
 
-/// A dealer's month stats plus its part suggestions, for the dealer session.
-class DealerAnalytics {
-  final SalesSummary summary;
+/// One parts category's month achievement (Parts or Pro Parts) for a dealer: its
+/// own sales against its OWN money target (the dealer_money_target row naming
+/// that category), plus the target sheet and peer-spend opportunities drawn from
+/// that category. [target] is 0 when the dealer carries no target for it.
+class CategoryStats {
+  final String category;
+  final int? categoryId;
+  final double sales;
+  final double target;
+  final double? pct;
   final List<PartSuggestion> grow;
   final List<PartSuggestion> newOpportunity;
 
-  const DealerAnalytics({
-    required this.summary,
-    required this.grow,
-    required this.newOpportunity,
+  const CategoryStats({
+    required this.category,
+    this.categoryId,
+    required this.sales,
+    required this.target,
+    this.pct,
+    this.grow = const [],
+    this.newOpportunity = const [],
   });
 
-  factory DealerAnalytics.fromJson(Map<String, dynamic> j) => DealerAnalytics(
-        summary: SalesSummary.fromJson(j),
+  /// An [AchievementCard]-ready summary for this category — its sales vs the
+  /// dealer target, captioned with the month and data-through the parent carries.
+  SalesSummary summaryFor({String? month, DateTime? dataThrough}) => SalesSummary(
+        month: month,
+        sales: sales,
+        target: target,
+        pct: pct,
+        dataThrough: dataThrough,
+      );
+
+  factory CategoryStats.fromJson(Map<String, dynamic> j) => CategoryStats(
+        category: (j['category'] ?? '').toString(),
+        categoryId: j['category_id'] == null ? null : _toInt(j['category_id']),
+        sales: _toDouble(j['sales']) ?? 0,
+        target: _toDouble(j['target']) ?? 0,
+        pct: _toDouble(j['pct']),
         grow: (j['grow'] as List? ?? const [])
             .map((e) => PartSuggestion.fromJson(e as Map<String, dynamic>))
             .toList(),
         newOpportunity: (j['new_opportunity'] as List? ?? const [])
             .map((e) => PartSuggestion.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// One category's sales in the Sales-tab distribution: this month and the prior
+/// six months. Covers every category (Parts, Pro Parts, Oil, …) — a plain sales
+/// figure, no target.
+class CategorySale {
+  final String category;
+  final int? categoryId;
+  final double thisMonth;
+  final double last6m;
+
+  /// This category's own money target for the month, from the
+  /// dealer_money_target row that names it. 0 when the dealer carries no target
+  /// for the category — which is not the same as a target of zero.
+  final double target;
+  final double? pct;
+
+  const CategorySale({
+    required this.category,
+    this.categoryId,
+    required this.thisMonth,
+    required this.last6m,
+    this.target = 0,
+    this.pct,
+  });
+
+  factory CategorySale.fromJson(Map<String, dynamic> j) => CategorySale(
+        category: (j['category'] ?? '').toString(),
+        categoryId: j['category_id'] == null ? null : _toInt(j['category_id']),
+        thisMonth: _toDouble(j['this_month']) ?? 0,
+        last6m: _toDouble(j['last6m']) ?? 0,
+        target: _toDouble(j['target']) ?? 0,
+        pct: _toDouble(j['pct']),
+      );
+}
+
+/// A dealer's month stats, split by parts category, for the dealer session.
+/// [categories] holds the targeted parts categories (Parts, Pro Parts) shown on
+/// the Stats tab; [categorySales] is every category's sales for the Sales-tab
+/// distribution.
+class DealerAnalytics {
+  final String? month;
+  final double target;
+  final DateTime? dataThrough;
+  final List<CategoryStats> categories;
+  final List<CategorySale> categorySales;
+
+  const DealerAnalytics({
+    this.month,
+    required this.target,
+    this.dataThrough,
+    this.categories = const [],
+    this.categorySales = const [],
+  });
+
+  /// A synthesized "Sales" entry first (Parts + Pro Parts combined, vs the whole
+  /// dealer target), then each parts category on its own — the options behind the
+  /// Stats selector. The categories don't overlap, so sales add up and suggestions
+  /// concatenate. Collapses to just the categories when fewer than two exist.
+  List<CategoryStats> get statsCategories {
+    if (categories.length < 2) return categories;
+    final sales = categories.fold<double>(0, (a, c) => a + c.sales);
+    final combined = CategoryStats(
+      category: 'Sales',
+      sales: sales,
+      target: target,
+      pct: target > 0 ? sales / target * 100 : null,
+      grow: [for (final c in categories) ...c.grow],
+      newOpportunity: [for (final c in categories) ...c.newOpportunity],
+    );
+    return [combined, ...categories];
+  }
+
+  factory DealerAnalytics.fromJson(Map<String, dynamic> j) => DealerAnalytics(
+        month: j['month'] as String?,
+        target: _toDouble(j['target']) ?? 0,
+        dataThrough: DateTime.tryParse((j['data_through'] ?? '') as String),
+        categories: (j['categories'] as List? ?? const [])
+            .map((e) => CategoryStats.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        categorySales: (j['category_sales'] as List? ?? const [])
+            .map((e) => CategorySale.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }
@@ -194,6 +309,11 @@ class DealerVisit {
   final DateTime? checkInAt;
   final DateTime? checkOutAt;
 
+  /// What the rep wrote about this visit. One note per visit — editing replaces
+  /// it rather than appending, so a visit contributes at most one entry to the
+  /// dealer's note history.
+  final String? notes;
+
   const DealerVisit({
     required this.visitId,
     required this.dealerId,
@@ -201,9 +321,22 @@ class DealerVisit {
     required this.status,
     this.checkInAt,
     this.checkOutAt,
+    this.notes,
   });
 
   bool get isActive => status == 'active';
+
+  bool get hasNotes => (notes ?? '').trim().isNotEmpty;
+
+  DealerVisit copyWith({String? notes}) => DealerVisit(
+        visitId: visitId,
+        dealerId: dealerId,
+        dealerName: dealerName,
+        status: status,
+        checkInAt: checkInAt,
+        checkOutAt: checkOutAt,
+        notes: notes ?? this.notes,
+      );
 
   factory DealerVisit.fromJson(Map<String, dynamic> j) => DealerVisit(
         visitId: _toInt(j['visit_id']),
@@ -212,6 +345,37 @@ class DealerVisit {
         status: j['status'] as String? ?? 'active',
         checkInAt: _toDate(j['check_in_at']),
         checkOutAt: _toDate(j['check_out_at']),
+        notes: j['notes'] as String?,
+      );
+}
+
+/// One dealer's note from a past (or the current) visit, as the Notes tab lists
+/// them. Notes are shared across the team, so [author] says who wrote it and
+/// [isMine] says whether this rep may edit it.
+class VisitNote {
+  final int visitId;
+  final int dealerId;
+  final DateTime? visitedAt;
+  final String notes;
+  final String? author;
+  final bool isMine;
+
+  const VisitNote({
+    required this.visitId,
+    required this.dealerId,
+    required this.notes,
+    this.visitedAt,
+    this.author,
+    this.isMine = false,
+  });
+
+  factory VisitNote.fromJson(Map<String, dynamic> j) => VisitNote(
+        visitId: _toInt(j['visit_id']),
+        dealerId: _toInt(j['dealer_id']),
+        notes: (j['notes'] ?? '') as String,
+        visitedAt: _toDate(j['check_in_at']),
+        author: j['author'] as String?,
+        isMine: j['is_mine'] as bool? ?? false,
       );
 }
 

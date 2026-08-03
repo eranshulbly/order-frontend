@@ -193,11 +193,11 @@ class _EditPhotoOrderSheetState extends ConsumerState<EditPhotoOrderSheet> {
   Widget _placeholder(String text) => Container(
         height: 120,
         decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
+          color: const Color(0xFFEBE8E1),
           borderRadius: BorderRadius.circular(10),
         ),
         alignment: Alignment.center,
         child: Text(text,
-            style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF76796F))),
       );
 }

@@ -79,7 +79,7 @@ class _ApproverHomeState extends ConsumerState<ApproverHome> {
                                 style: const TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: 12,
-                                    color: Color(0xFF64748B))),
+                                    color: Color(0xFF4A4D48))),
                             StatusBadge(o.status.badgeKey, label: o.status.label),
                           ],
                         ),
@@ -92,13 +92,13 @@ class _ApproverHomeState extends ConsumerState<ApproverHome> {
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 15,
-                                      color: Color(0xFF0F172A))),
+                                      color: Color(0xFF191B1A))),
                               const SizedBox(height: 2),
                               Text(
                                 '${o.lines.length} lines · ${o.requestedUnits} units · ${_age(o.createdAt)}'
                                 '${o.status == WfStatus.confirmed ? ' · ${o.fillPct}% filled' : ''}'
                                 '${o.reason != null && o.status == WfStatus.onHold ? ' · ${o.reason}' : ''}',
-                                style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                                style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 13),
                               ),
                             ],
                           ),
@@ -167,7 +167,7 @@ class _ApproverDetailState extends ConsumerState<ApproverDetail> {
           children: [
             Text(order.id, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
             Text(dealer?.name ?? 'Dealer #${order.dealerId}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                style: const TextStyle(fontSize: 12, color: Color(0xFF4A4D48))),
           ],
         ),
         actions: [Center(child: Padding(
@@ -185,7 +185,7 @@ class _ApproverDetailState extends ConsumerState<ApproverDetail> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Card(
-                    color: const Color(0xFFF8FAFC),
+                    color: const Color(0xFFF5F3ED),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -213,7 +213,7 @@ class _ApproverDetailState extends ConsumerState<ApproverDetail> {
                   if (decided && order.reason != null && order.reason!.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text('Reason: ${order.reason}',
-                        style: const TextStyle(color: Color(0xFF64748B))),
+                        style: const TextStyle(color: Color(0xFF4A4D48))),
                   ],
                 ],
               ),
@@ -231,7 +231,7 @@ class _ApproverDetailState extends ConsumerState<ApproverDetail> {
     final short = l.requested - conf;
     final availColor = avail <= 0
         ? AppTheme.red
-        : (avail < l.requested ? AppTheme.amber : const Color(0xFF64748B));
+        : (avail < l.requested ? AppTheme.amber : const Color(0xFF4A4D48));
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -240,7 +240,7 @@ class _ApproverDetailState extends ConsumerState<ApproverDetail> {
           children: [
             Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
             Text('${l.skuCode} · per ${uom ?? 'unit'}',
-                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 12)),
             const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -360,7 +360,7 @@ class _ApproverDetailState extends ConsumerState<ApproverDetail> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(k, style: const TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+            Text(k, style: const TextStyle(color: Color(0xFF4A4D48), fontSize: 13)),
             Text(v,
                 style: TextStyle(
                     fontWeight: bold ? FontWeight.w700 : FontWeight.w500, fontSize: 13)),
@@ -369,8 +369,8 @@ class _ApproverDetailState extends ConsumerState<ApproverDetail> {
       );
 }
 
-const _muted = TextStyle(color: Color(0xFF64748B), fontSize: 13);
-const _strong = TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.w700, fontSize: 13);
+const _muted = TextStyle(color: Color(0xFF4A4D48), fontSize: 13);
+const _strong = TextStyle(color: Color(0xFF191B1A), fontWeight: FontWeight.w700, fontSize: 13);
 
 /// Confirm-quantity control: −/value/+ clamped to [0, max].
 class _ConfInput extends StatelessWidget {
@@ -383,7 +383,7 @@ class _ConfInput extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFcbd5e1)),
+        border: Border.all(color: const Color(0xFFDCD9D0)),
         borderRadius: BorderRadius.circular(9),
       ),
       child: Row(

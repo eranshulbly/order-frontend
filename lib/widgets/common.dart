@@ -41,23 +41,12 @@ class KpiCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.4,
-                color: Color(0xFF6B7280),
-              ),
-            ),
+            Text(label.toUpperCase(), style: AppTheme.eyebrow()),
             const SizedBox(height: 8),
             Text(
               value,
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
-                color: accent ?? const Color(0xFF1A1F36),
-              ),
+              style: AppTheme.mono(
+                  size: 24, weight: FontWeight.w600, color: accent ?? AppTheme.ink),
             ),
           ],
         ),
@@ -110,7 +99,7 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(40),
         child: Center(
-          child: Text(message, style: const TextStyle(color: Color(0xFF6B7280))),
+          child: Text(message, style: const TextStyle(color: Color(0xFF76796F))),
         ),
       );
 }
@@ -137,7 +126,7 @@ class PageHeader extends StatelessWidget {
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(subtitle!, style: const TextStyle(color: Color(0xFF6B7280))),
+                    child: Text(subtitle!, style: const TextStyle(color: Color(0xFF76796F))),
                   ),
               ],
             ),
@@ -269,7 +258,7 @@ class PickerField<T> extends StatelessWidget {
           floatingLabelBehavior: FloatingLabelBehavior.always,
           contentPadding: AppTheme.fieldPadding,
           prefixIcon:
-              icon == null ? null : Icon(icon, size: 20, color: const Color(0xFF6B7280)),
+              icon == null ? null : Icon(icon, size: 20, color: const Color(0xFF76796F)),
         ),
         child: Row(
           children: [
@@ -279,11 +268,11 @@ class PickerField<T> extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 15,
-                  color: hasValue ? null : const Color(0xFF9AA0AA),
+                  color: hasValue ? null : const Color(0xFF9A9C92),
                 ),
               ),
             ),
-            const Icon(Icons.expand_more, size: 22, color: Color(0xFF6B7280)),
+            const Icon(Icons.expand_more, size: 22, color: Color(0xFF76796F)),
           ],
         ),
       ),
@@ -377,7 +366,7 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
                       padding: EdgeInsets.all(28),
                       child: Center(
                         child: Text('No matches',
-                            style: TextStyle(color: Color(0xFF6B7280))),
+                            style: TextStyle(color: Color(0xFF76796F))),
                       ),
                     )
                   else
@@ -424,7 +413,7 @@ class _PickerRow extends StatelessWidget {
         style: TextStyle(
           fontSize: 15.5,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: muted && !selected ? const Color(0xFF6B7280) : null,
+          color: muted && !selected ? const Color(0xFF76796F) : null,
         ),
       ),
       subtitle: subtitle == null
@@ -436,20 +425,14 @@ class _PickerRow extends StatelessWidget {
   }
 }
 
-/// Small uppercase section heading (matches the ITEMS/DETAILS labels on forms).
+/// Small uppercase section heading (the ITEMS/DETAILS labels on forms). Shares
+/// the label style with [SectionHead], which is its list-header counterpart.
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => Text(
-        text,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF6B7280),
-          letterSpacing: 0.4,
-        ),
-      );
+  Widget build(BuildContext context) =>
+      Text(text.toUpperCase(), style: AppTheme.eyebrow());
 }
 
 void showSnack(BuildContext context, String message, {bool isError = false}) {
@@ -458,7 +441,7 @@ void showSnack(BuildContext context, String message, {bool isError = false}) {
     ..showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppTheme.red : const Color(0xFF1A1F36),
+        backgroundColor: isError ? AppTheme.red : const Color(0xFF191B1A),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -500,7 +483,7 @@ class CompanyScopeBanner extends ConsumerWidget {
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.3,
-                  color: Color(0xFF6B7280),
+                  color: Color(0xFF76796F),
                 ),
               ),
               const SizedBox(width: 8),
@@ -512,7 +495,7 @@ class CompanyScopeBanner extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: muted ? AppTheme.amber : const Color(0xFF111827),
+                    color: muted ? AppTheme.amber : const Color(0xFF191B1A),
                   ),
                 ),
               ),

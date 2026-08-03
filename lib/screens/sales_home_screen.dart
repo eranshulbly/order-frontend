@@ -84,7 +84,7 @@ class SalesHomeScreen extends ConsumerWidget {
                   'Capture a dealer order. Pick the dealer, add products, and '
                   'submit — the office confirms quantities after review.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 13.5, color: Color(0xFF4A4D48)),
                 ),
                 const SizedBox(height: 26),
                 SizedBox(

@@ -169,7 +169,7 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
                         label: const Text('Clear'),
                       ),
                     Icon(_expanded ? Icons.expand_less : Icons.expand_more,
-                        color: const Color(0xFF6B7280)),
+                        color: const Color(0xFF76796F)),
                   ],
                 ),
               ),
@@ -375,16 +375,16 @@ class _DateRangeField extends StatelessWidget {
               child: Text(
                 text,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: hasRange ? null : const Color(0xFF9AA0AA)),
+                style: TextStyle(color: hasRange ? null : const Color(0xFF9A9C92)),
               ),
             ),
             if (hasRange)
               InkWell(
                 onTap: () => onPick(null, null),
-                child: const Icon(Icons.clear, size: 18, color: Color(0xFF6B7280)),
+                child: const Icon(Icons.clear, size: 18, color: Color(0xFF76796F)),
               )
             else
-              const Icon(Icons.date_range, size: 18, color: Color(0xFF6B7280)),
+              const Icon(Icons.date_range, size: 18, color: Color(0xFF76796F)),
           ],
         ),
       ),
@@ -558,7 +558,7 @@ class _OrderDetailDialog extends ConsumerWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Status', style: TextStyle(color: Color(0xFF6B7280))),
+                        const Text('Status', style: TextStyle(color: Color(0xFF76796F))),
                         StatusBadge(o.status),
                       ],
                     ),
@@ -578,7 +578,7 @@ class _OrderDetailDialog extends ConsumerWidget {
                         style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF6B7280),
+                            color: Color(0xFF76796F),
                             letterSpacing: 0.4),
                       ),
                     ),
@@ -597,7 +597,7 @@ class _OrderDetailDialog extends ConsumerWidget {
                                 Text(it.productName ?? it.skuCode),
                                 Text(it.skuCode,
                                     style: const TextStyle(
-                                        color: Color(0xFF6B7280), fontSize: 12)),
+                                        color: Color(0xFF76796F), fontSize: 12)),
                               ],
                             ),
                           ),
@@ -747,7 +747,7 @@ class _OrderDetailDialog extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(k, style: const TextStyle(color: Color(0xFF6B7280))),
+            Text(k, style: const TextStyle(color: Color(0xFF76796F))),
             const SizedBox(width: 16),
             Flexible(child: Text(v, textAlign: TextAlign.right)),
           ],
@@ -857,7 +857,7 @@ class _FulfilDialogState extends ConsumerState<_FulfilDialog> {
                           'Enter how many units were actually picked. Picking draws '
                           'these down from stock. Short picks mark the order '
                           'partially fulfilled.',
-                          style: TextStyle(color: Color(0xFF6B7280)),
+                          style: TextStyle(color: Color(0xFF76796F)),
                         ),
                         const SizedBox(height: 12),
                         for (final it in _picklist!.items)
@@ -873,7 +873,7 @@ class _FulfilDialogState extends ConsumerState<_FulfilDialog> {
                                       Text(
                                         '${it.skuCode} · need ${Fmt.number(it.quantityToPick)}',
                                         style: const TextStyle(
-                                            color: Color(0xFF6B7280), fontSize: 12),
+                                            color: Color(0xFF76796F), fontSize: 12),
                                       ),
                                     ],
                                   ),
@@ -981,7 +981,7 @@ class OrderCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 12.5, color: Color(0xFF64748B)),
+                          fontSize: 12.5, color: Color(0xFF4A4D48)),
                     ),
                   ),
                   StatusBadge(order.status),
@@ -995,21 +995,21 @@ class OrderCard extends StatelessWidget {
               Row(
                 children: [
                   const Icon(Icons.warehouse_outlined,
-                      size: 14, color: Color(0xFF94A3B8)),
+                      size: 14, color: Color(0xFF9A9C92)),
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
                       warehouse ?? 'No warehouse',
                       overflow: TextOverflow.ellipsis,
                       style:
-                          const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                          const TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48)),
                     ),
                   ),
-                  const Icon(Icons.schedule, size: 13, color: Color(0xFF94A3B8)),
+                  const Icon(Icons.schedule, size: 13, color: Color(0xFF9A9C92)),
                   const SizedBox(width: 4),
                   Text(Fmt.date(order.createdAt),
                       style:
-                          const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                          const TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48))),
                 ],
               ),
             ],
@@ -1038,7 +1038,7 @@ class _OrderPhoto extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Paper order',
-              style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF76796F))),
           const SizedBox(height: 6),
           GestureDetector(
             // Tap to view full-size — the point of the photo is to read it.
@@ -1065,10 +1065,10 @@ class _OrderPhoto extends ConsumerWidget {
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Container(
                   height: 160,
-                  color: const Color(0xFFF1F5F9),
+                  color: const Color(0xFFEBE8E1),
                   alignment: Alignment.center,
                   child: const Text('Photo unavailable',
-                      style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+                      style: TextStyle(fontSize: 12.5, color: Color(0xFF76796F))),
                 ),
                 loadingBuilder: (_, child, progress) => progress == null
                     ? child

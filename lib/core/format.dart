@@ -9,12 +9,21 @@ class Fmt {
     symbol: '₹',
     decimalDigits: 2,
   );
+  static final NumberFormat _money0 = NumberFormat.currency(
+    locale: 'en_IN',
+    symbol: '₹',
+    decimalDigits: 0,
+  );
   static final DateFormat _date = DateFormat('d MMM yyyy');
   static final DateFormat _time = DateFormat('h:mm a');
 
   static String number(num? v) => v == null ? '—' : _int.format(v);
 
   static String money(num? v) => v == null ? '—' : _money.format(v);
+
+  /// Whole rupees, e.g. "₹84,200" — for headline sales and target figures, where
+  /// paise are noise against a five-figure number.
+  static String rupees(num? v) => v == null ? '—' : _money0.format(v);
 
   static String date(DateTime? v) => v == null ? '—' : _date.format(v.toLocal());
 

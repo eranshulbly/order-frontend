@@ -46,9 +46,35 @@ class VisitsRepo {
         });
         return DealerVisit.fromJson(res.data!);
       });
+
+  /// Replaces the note on one visit. A visit holds a single note, so this is an
+  /// edit — writing again doesn't add a second entry to the dealer's history.
+  /// An empty string clears it. Only the rep who made the visit may write it.
+  Future<DealerVisit> saveNotes(int visitId, String notes) => guard(() async {
+        final res = await _dio.put<Map<String, dynamic>>(
+          '/visits/$visitId/notes',
+          data: {'notes': notes},
+        );
+        return DealerVisit.fromJson(res.data!);
+      });
+
+  /// Every note written about a dealer, newest visit first — including other
+  /// reps', since what one learned at a shop is worth having on the next visit.
+  Future<List<VisitNote>> dealerNotes(int dealerId) => guard(() async {
+        final res =
+            await _dio.get<List<dynamic>>('/visits/dealer/$dealerId/notes');
+        return (res.data ?? const [])
+            .map((e) => VisitNote.fromJson(e as Map<String, dynamic>))
+            .toList();
+      });
 }
 
 final visitsRepoProvider = Provider((ref) => VisitsRepo(ref.watch(apiClientProvider)));
+
+/// The dealer's note history, for the Notes tab. Invalidated after a save so the
+/// list picks up what was just written.
+final dealerNotesProvider = FutureProvider.family<List<VisitNote>, int>(
+    (ref, dealerId) => ref.watch(visitsRepoProvider).dealerNotes(dealerId));
 
 /// Session state for the current dealer visit. `initializing` is true while the
 /// active visit is being restored on login, so the router can hold on a splash
@@ -118,5 +144,14 @@ class VisitNotifier extends Notifier<VisitState> {
   }) async {
     await _repo.checkOut(latitude: latitude, longitude: longitude, accuracyM: accuracyM);
     state = const VisitState();
+  }
+
+  /// Writes the note for the visit in progress and keeps the in-memory visit in
+  /// step, so the Notes tab reflects the save without a round trip.
+  Future<void> saveNotes(String notes) async {
+    final active = state.active;
+    if (active == null) throw StateError('no active visit to write a note on');
+    final updated = await _repo.saveNotes(active.visitId, notes);
+    state = VisitState(active: updated);
   }
 }

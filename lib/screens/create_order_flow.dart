@@ -108,7 +108,7 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w400, color: Color(0xFF64748B)),
+                      fontSize: 12, fontWeight: FontWeight.w400, color: Color(0xFF4A4D48)),
                 ),
             ],
           ),
@@ -187,13 +187,13 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
                                           ? d.town!
                                           : d.displayCode,
                                       style: const TextStyle(
-                                          fontSize: 12.5, color: Color(0xFF64748B)),
+                                          fontSize: 12.5, color: Color(0xFF4A4D48)),
                                     ),
                                   ],
                                 ),
                               ),
                               const Icon(Icons.chevron_right,
-                                  color: Color(0xFF94A3B8)),
+                                  color: Color(0xFF9A9C92)),
                             ],
                           ),
                         );
@@ -245,8 +245,20 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
 
   Widget _catalog(List<Sku> skus) {
     final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
-    final categorised =
-        categories.isNotEmpty && skus.any((s) => s.categoryId != null);
+    // How many of the working set sit in each category. A category with none is
+    // dropped from the selector — picking it could only empty the list — and
+    // the counts tell a rep what they're about to narrow to.
+    final counts = <int, int>{};
+    for (final s in skus) {
+      final id = s.categoryId;
+      if (id != null) counts[id] = (counts[id] ?? 0) + 1;
+    }
+    final catOptions = [
+      for (final c in categories)
+        if ((counts[c.categoryId] ?? 0) > 0)
+          PickerOption(c.categoryId, c.name,
+              subtitle: '${Fmt.number(counts[c.categoryId])} products'),
+    ];
     final q = _productQ.trim().toLowerCase();
     final local = _filter(skus, q);
 
@@ -275,28 +287,19 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
             ),
           ),
         ),
-        // Category filter chips — hidden while no product carries a category,
-        // since every chip would then filter the list down to nothing. They
-        // reappear on their own once products are assigned categories.
-        if (categorised)
-          SizedBox(
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                _FilterChip(
-                  label: 'All',
-                  selected: _categoryId == null,
-                  onTap: () => setState(() => _categoryId = null),
-                ),
-                for (final c in categories)
-                  _FilterChip(
-                    label: c.name,
-                    selected: _categoryId == c.categoryId,
-                    onTap: () => setState(() => _categoryId = c.categoryId),
-                  ),
-              ],
+        // Category selector — hidden while no product carries a category, since
+        // every option would then filter the list down to nothing. It appears on
+        // its own once products are assigned categories.
+        if (catOptions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: PickerField<int>(
+              label: 'Category',
+              value: _categoryId,
+              options: catOptions,
+              placeholder: 'All categories',
+              icon: Icons.category_outlined,
+              onSelected: (v) => setState(() => _categoryId = v),
             ),
           ),
         Padding(
@@ -309,7 +312,7 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
                   : '${list.length} product${list.length == 1 ? '' : 's'}'
                       '${q.isEmpty ? '' : ' for "$_productQ"'}'
                       '${fromServer ? ' · from full catalogue' : ''}',
-              style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48)),
             ),
           ),
         ),
@@ -440,20 +443,20 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
             Text(
               '${_dealer?.name ?? ''} · ${_created?.displayNumber ?? ''}',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF4A4D48)),
             ),
             const SizedBox(height: 12),
             StatusBadge(_created?.status ?? 'submitted'),
             const SizedBox(height: 20),
             Card(
-              color: const Color(0xFFF8FAFC),
+              color: const Color(0xFFF5F3ED),
               child: const Padding(
                 padding: EdgeInsets.all(14),
                 child: Text(
                   'We’ll confirm quantities and dispatch after review — usually '
                   'within a business day. Any cut or held line will be shown with '
                   'a reason.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48)),
                 ),
               ),
             ),
@@ -491,7 +494,7 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('$_cartLines line${_cartLines == 1 ? '' : 's'}',
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF4A4D48))),
                 Text('$_cartUnits unit${_cartUnits == 1 ? '' : 's'}',
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w700)),
@@ -629,7 +632,7 @@ class _TapCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFE6E8EC)),
+            border: Border.all(color: const Color(0xFFDCD9D0)),
             borderRadius: BorderRadius.circular(12),
           ),
           padding: const EdgeInsets.all(13),
@@ -660,43 +663,14 @@ class _Avatar extends StatelessWidget {
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip(
-      {required this.label, required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Center(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            decoration: BoxDecoration(
-              color: selected ? AppTheme.primary : Colors.white,
-              border: Border.all(
-                  color: selected ? AppTheme.primary : const Color(0xFFE2E8F0)),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : const Color(0xFF334155),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+/// Pieces is the whole catalogue's unit, so saying it adds nothing; anything
+/// else is worth a rep's attention before they type a quantity.
+bool _uncommonUom(Sku s) {
+  final u = s.uom?.trim().toLowerCase();
+  return u != null && u.isNotEmpty && u != 'pcs' && u != 'pcs.';
 }
+
+bool _hasDetail(Sku s) => s.price != null || _uncommonUom(s);
 
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
@@ -721,15 +695,29 @@ class _ProductCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Part number leads: it is what a rep reads off a shelf label
+                  // or a dealer's list, and it is what they search by. Mono, so a
+                  // column of codes is scannable down the page.
+                  Text(sku.skuCode,
+                      style: AppTheme.mono(
+                          size: 14, weight: FontWeight.w600, color: AppTheme.ink)),
+                  const SizedBox(height: 3),
                   Text(sku.name,
-                      style: const TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${sku.skuCode}${sku.uom != null ? ' · per ${sku.uom}' : ''}'
-                    '${sku.price != null ? ' · ${Fmt.money(sku.price)}' : ''}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
+                      style: const TextStyle(fontSize: 13.5, color: AppTheme.ink2)),
+                  // Unit of measure is 'Pcs.' on all 60k products and price is
+                  // unset on every one, so the line only ever read "per Pcs." —
+                  // the same words on every card. It comes back on its own the
+                  // day either field carries something worth reading.
+                  if (_hasDetail(sku)) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (sku.price != null) Fmt.money(sku.price),
+                        if (_uncommonUom(sku)) 'per ${sku.uom}',
+                      ].join(' · '),
+                      style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -786,7 +774,7 @@ class _CartCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(sku.skuCode,
                           style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF64748B))),
+                              fontSize: 12, color: Color(0xFF4A4D48))),
                     ],
                   ),
                 ),
@@ -803,7 +791,7 @@ class _CartCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('per ${sku.uom ?? 'unit'}',
-                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48))),
                 _QtyStepper(qty: qty, onSet: onSet),
               ],
             ),
@@ -827,7 +815,7 @@ class _QtyStepper extends StatelessWidget {
         );
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFCBD5E1)),
+        border: Border.all(color: const Color(0xFFDCD9D0)),
         borderRadius: BorderRadius.circular(9),
       ),
       child: Row(
@@ -856,7 +844,7 @@ class _BottomBar extends StatelessWidget {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE6E8EC))),
+        border: Border(top: BorderSide(color: Color(0xFFDCD9D0))),
       ),
       child: SafeArea(
         top: false,
@@ -879,9 +867,9 @@ class _CenterHint extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 30, color: const Color(0xFF94A3B8)),
+          Icon(icon, size: 30, color: const Color(0xFF9A9C92)),
           const SizedBox(height: 10),
-          Text(text, style: const TextStyle(color: Color(0xFF64748B))),
+          Text(text, style: const TextStyle(color: Color(0xFF4A4D48))),
         ],
       ),
     );

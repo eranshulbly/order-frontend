@@ -85,7 +85,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       const SizedBox(height: 4),
                       const Text('Warehouse & Order Management',
-                          style: TextStyle(color: Color(0xFF6B7280))),
+                          style: TextStyle(color: Color(0xFF76796F))),
                       const SizedBox(height: 24),
                       TextFormField(
                         controller: _username,

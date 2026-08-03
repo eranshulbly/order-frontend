@@ -300,6 +300,29 @@ class DealersRepo {
         return Dealer.fromJson(res.data!);
       });
 
+  /// Propose a NEW dealer from the field: name + a shopfront photo + the device's
+  /// GPS fix. The backend creates it INACTIVE and sends it for admin approval; on
+  /// approval it becomes active and joins the rep's book. Returns the new (pending)
+  /// dealer's id.
+  Future<int> proposeDealer({
+    required String name,
+    required String photoPath,
+    required double latitude,
+    required double longitude,
+    double? accuracyM,
+  }) =>
+      guard(() async {
+        final form = FormData.fromMap({
+          'name': name,
+          'latitude': latitude,
+          'longitude': longitude,
+          'accuracy_m': ?accuracyM,
+          'photo': await MultipartFile.fromFile(photoPath),
+        });
+        final res = await _dio.post<Map<String, dynamic>>('/dealers', data: form);
+        return (res.data?['dealer_id'] as num?)?.toInt() ?? 0;
+      });
+
   /// Submit a proof-of-location photo for a dealer with no coordinates on file.
   /// The photo goes to an admin for approval; on approval the coordinates are
   /// written to the dealer and the image is deleted. The API refuses (409) if

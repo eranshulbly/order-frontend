@@ -28,7 +28,17 @@ typedef Fix = ({double latitude, double longitude, double? accuracyM});
 class LocationService {
   const LocationService();
 
-  Future<Fix> current({Duration timeout = const Duration(seconds: 12)}) async {
+  /// [allowLastKnown] false refuses the cached-position fallback and any fix
+  /// worse than [maxAccuracyM]. Proof-of-location capture passes false: a fix
+  /// the phone happens to be holding from another town, or a cell-tower guess a
+  /// kilometre wide, is worse than no submission at all — it would be approved
+  /// and written to the dealer as fact. Check-in and orders keep the fallback,
+  /// where a rough position beats blocking the work.
+  Future<Fix> current({
+    Duration timeout = const Duration(seconds: 12),
+    bool allowLastKnown = true,
+    double maxAccuracyM = double.infinity,
+  }) async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationException(
         LocationFailure.serviceDisabled,
@@ -60,12 +70,21 @@ class LocationService {
           timeLimit: timeout,
         ),
       );
+      if (p.accuracy > maxAccuracyM) {
+        throw LocationException(
+          LocationFailure.unavailable,
+          'This fix is only accurate to about ${p.accuracy.round()} m — too rough '
+          "to record as the shop's location. Step outside and try again.",
+        );
+      }
       return (latitude: p.latitude, longitude: p.longitude, accuracyM: p.accuracy);
+    } on LocationException {
+      rethrow; // the accuracy refusal above, not a fix failure
     } catch (_) {
       // Timed out or no fix — common indoors. Fall back to the last known
       // position before giving up, so a warehouse basement isn't a dead end.
-      final last = await Geolocator.getLastKnownPosition();
-      if (last != null) {
+      final last = allowLastKnown ? await Geolocator.getLastKnownPosition() : null;
+      if (last != null && last.accuracy <= maxAccuracyM) {
         return (
           latitude: last.latitude,
           longitude: last.longitude,

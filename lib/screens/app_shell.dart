@@ -56,7 +56,7 @@ class AppShell extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: Center(
-              child: Text(user.username, style: const TextStyle(color: Color(0xFF6B7280))),
+              child: Text(user.username, style: const TextStyle(color: Color(0xFF76796F))),
             ),
           ),
         IconButton(
@@ -117,7 +117,7 @@ class AppShell extends ConsumerWidget {
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.5,
-                color: Color(0xFF6B7280),
+                color: Color(0xFF76796F),
               ),
             ),
           ),

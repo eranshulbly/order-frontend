@@ -128,7 +128,7 @@ class _PhotoOrderFlowState extends ConsumerState<PhotoOrderFlow> {
     final ready = _dealer != null && _photo != null && !_submitting;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Capture paper order')),
+      appBar: AppBar(title: const Text('CAPTURE PAPER ORDER')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -197,7 +197,7 @@ class _PhotoOrderFlowState extends ConsumerState<PhotoOrderFlow> {
           const Text(
             'Your location is recorded with the order.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+            style: TextStyle(fontSize: 12, color: Color(0xFF76796F)),
           ),
         ],
       ),
@@ -209,18 +209,18 @@ class _PhotoOrderFlowState extends ConsumerState<PhotoOrderFlow> {
       return Container(
         height: 180,
         decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
+          color: const Color(0xFFEBE8E1),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: const Color(0xFFEBE8E1)),
         ),
         child: const Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.receipt_long_outlined, size: 34, color: Color(0xFF94A3B8)),
+              Icon(Icons.receipt_long_outlined, size: 34, color: Color(0xFF9A9C92)),
               SizedBox(height: 8),
               Text('No photo yet',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
+                  style: TextStyle(fontSize: 13, color: Color(0xFF76796F))),
             ],
           ),
         ),
@@ -270,7 +270,7 @@ class _PhotoOrderFlowState extends ConsumerState<PhotoOrderFlow> {
               Text(
                 '${_dealer?.name ?? ''} · awaiting entry by the back office',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF76796F)),
               ),
               const SizedBox(height: 24),
               FilledButton(

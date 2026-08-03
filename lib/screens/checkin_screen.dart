@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../core/geo_stamp.dart';
 import '../core/location.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
@@ -27,9 +28,15 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   bool _busy = false;
   bool _capturingLocation = false;
 
+  /// The worst fix accepted as proof of a shop's position. A GPS fix outdoors is
+  /// typically under 20 m; anything past this is a network or cell-tower guess,
+  /// which is not something to write into a dealer record permanently.
+  static const double _locationProofAccuracyM = 200;
+
   /// Photograph the dealer's shopfront and send it, with the device's GPS fix,
   /// for admin approval. Camera only — a gallery pick could be any old photo
-  /// taken anywhere, which defeats the point of proving where the shop is.
+  /// taken anywhere, which defeats the point of proving where the shop is — and
+  /// the fix is stamped into the image before it goes.
   Future<void> _captureDealerLocation(Dealer dealer) async {
     setState(() => _capturingLocation = true);
     try {
@@ -40,17 +47,30 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       );
       if (shot == null) return; // cancelled at the camera
 
+      // A live fix only, and not a rough one: whatever comes back here is what
+      // an admin will approve as this shop's permanent coordinates.
       final Fix fix;
       try {
-        fix = await locationService.current();
+        fix = await locationService.current(
+          allowLastKnown: false,
+          maxAccuracyM: _locationProofAccuracyM,
+        );
       } on LocationException catch (e) {
         if (mounted) await _showLocationBlocked(e, retry: false);
         return;
       }
 
+      // Burn the fix into the photo, so the image is evidence on its own rather
+      // than a picture with claims attached to it.
+      final stamped = await stampPhotoWithLocation(
+        photoPath: shot.path,
+        fix: fix,
+        dealerName: dealer.name,
+      );
+
       await ref.read(dealersRepoProvider).submitLocationPhoto(
             dealerId: dealer.dealerId,
-            photoPath: shot.path,
+            photoPath: stamped.path,
             latitude: fix.latitude,
             longitude: fix.longitude,
             accuracyM: fix.accuracyM,
@@ -64,6 +84,22 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       if (mounted) showSnack(context, '$e', isError: true);
     } finally {
       if (mounted) setState(() => _capturingLocation = false);
+    }
+  }
+
+  /// Open the "add a new dealer" sheet. On a successful submission the dealer
+  /// list is refreshed (the new one stays hidden until approved) and the rep is
+  /// told it's gone for approval.
+  Future<void> _showAddDealer() async {
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const _AddDealerSheet(),
+    );
+    if (created == true) {
+      ref.invalidate(dealersProvider);
+      if (mounted) showSnack(context, 'New dealer sent for admin approval.');
     }
   }
 
@@ -168,7 +204,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Text(user.username,
-                    style: const TextStyle(color: Color(0xFF6B7280))),
+                    style: const TextStyle(color: Color(0xFF76796F))),
               ),
             ),
           IconButton(
@@ -213,7 +249,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                     const SizedBox(height: 6),
                     const Text(
                       'Select the dealer you have reached to start your visit.',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                      style: TextStyle(fontSize: 13, color: Color(0xFF76796F)),
                     ),
                     const SizedBox(height: 20),
                     PickerField<int?>(
@@ -262,7 +298,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                     const Text(
                       'Your location and time are recorded at check-in.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                      style: TextStyle(fontSize: 12, color: Color(0xFF76796F)),
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1, color: Color(0xFFEBE8E1)),
+                    const SizedBox(height: 4),
+                    // Reached a dealer that isn't on the list? Propose it here; it
+                    // goes to an admin for approval before it can be checked into.
+                    TextButton.icon(
+                      onPressed: _busy ? null : _showAddDealer,
+                      icon: const Icon(Icons.add_business_outlined, size: 18),
+                      label: const Text('Dealer not listed? Add a new dealer'),
                     ),
                   ],
                 ),
@@ -297,7 +343,7 @@ class _DealerListNote extends StatelessWidget {
       AsyncValue(isLoading: true) => (
           Icons.hourglass_top,
           'Loading dealers…',
-          const Color(0xFF6B7280),
+          const Color(0xFF76796F),
           false,
         ),
       _ => (
@@ -319,7 +365,7 @@ class _DealerListNote extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(fontSize: 12.5, height: 1.35, color: Color(0xFF6B7280)),
+              style: const TextStyle(fontSize: 12.5, height: 1.35, color: Color(0xFF76796F)),
             ),
           ),
           if (canRetry)
@@ -402,9 +448,153 @@ class _LocationPrompt extends StatelessWidget {
               'Photograph the shopfront. Your GPS position is attached and sent '
               'for approval.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF76796F)),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Bottom sheet for proposing a new dealer from the field: a name and a shopfront
+/// photo (camera only, so it's genuine proof of place). On submit it captures the
+/// device's GPS fix and sends all three for admin approval; the dealer is created
+/// inactive and stays hidden until an admin approves it. Pops `true` on success.
+class _AddDealerSheet extends ConsumerStatefulWidget {
+  const _AddDealerSheet();
+
+  @override
+  ConsumerState<_AddDealerSheet> createState() => _AddDealerSheetState();
+}
+
+class _AddDealerSheetState extends ConsumerState<_AddDealerSheet> {
+  final _name = TextEditingController();
+  String? _photoPath;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _takePhoto() async {
+    try {
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (shot != null) setState(() => _photoPath = shot.path);
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', isError: true);
+    }
+  }
+
+  Future<void> _submit() async {
+    final name = _name.text.trim();
+    if (name.length < 2) {
+      showSnack(context, 'Enter the dealer name.', isError: true);
+      return;
+    }
+    if (_photoPath == null) {
+      showSnack(context, 'Take a photo of the shopfront.', isError: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final Fix fix;
+      try {
+        fix = await locationService.current();
+      } on LocationException catch (e) {
+        if (mounted) {
+          setState(() => _busy = false);
+          showSnack(context, e.message, isError: true);
+        }
+        return;
+      }
+      await ref.read(dealersRepoProvider).proposeDealer(
+            name: name,
+            photoPath: _photoPath!,
+            latitude: fix.latitude,
+            longitude: fix.longitude,
+            accuracyM: fix.accuracyM,
+          );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        showSnack(context, '$e', isError: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPhoto = _photoPath != null;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          20, 4, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.add_business_outlined, color: AppTheme.primary),
+              SizedBox(width: 10),
+              Text('Add a new dealer',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'The dealer is created inactive and sent to an admin for approval. '
+            'It appears in your list once approved.',
+            style: TextStyle(fontSize: 13, color: Color(0xFF76796F)),
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
+            enabled: !_busy,
+            decoration: const InputDecoration(
+              labelText: 'Dealer name',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _takePhoto,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: hasPhoto ? AppTheme.green : null,
+              side: hasPhoto ? const BorderSide(color: AppTheme.green) : null,
+            ),
+            icon: Icon(hasPhoto ? Icons.check_circle : Icons.photo_camera_outlined),
+            label:
+                Text(hasPhoto ? 'Photo captured — retake' : 'Take shopfront photo'),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: _busy ? null : _submit,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.send_outlined),
+            label: Text(_busy ? 'Sending…' : 'Send for approval'),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Your GPS location is captured when you send.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: Color(0xFF76796F)),
+          ),
         ],
       ),
     );
