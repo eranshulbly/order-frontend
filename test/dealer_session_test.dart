@@ -2,11 +2,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wms_v2_frontend/core/theme.dart';
-import 'package:wms_v2_frontend/models/models.dart';
-import 'package:wms_v2_frontend/screens/dealer_session_screen.dart';
-import 'package:wms_v2_frontend/state/repositories.dart';
-import 'package:wms_v2_frontend/state/visit.dart';
+import 'package:order_frontend/core/theme.dart';
+import 'package:order_frontend/models/models.dart';
+import 'package:order_frontend/screens/dealer_session_screen.dart';
+import 'package:order_frontend/state/repositories.dart';
+import 'package:order_frontend/state/visit.dart';
 
 /// The dealer visit: the Overview pane's category list, and the Notes pane —
 /// which is the one place in the app a rep writes rather than reads.

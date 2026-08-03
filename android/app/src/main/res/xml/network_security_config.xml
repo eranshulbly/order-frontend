@@ -4,7 +4,8 @@
   Android blocks cleartext by default (API 28+). Rather than switching cleartext
   on globally, it is permitted only for the hosts we actually talk to:
 
-    192.168.0.151 — the dev machine's current LAN address
+    192.168.1.16  — the dev machine's current LAN address
+    192.168.0.151 — a previous address (kept so older builds keep working)
     192.168.0.123 — a previous address (kept so older builds keep working)
     192.168.1.14  — a previous address (kept so older builds keep working)
     192.168.0.139 — a previous address (kept so older builds keep working)
@@ -22,6 +23,7 @@
 -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.1.16</domain>
         <domain includeSubdomains="false">192.168.0.151</domain>
         <domain includeSubdomains="false">192.168.0.123</domain>
         <domain includeSubdomains="false">192.168.1.14</domain>

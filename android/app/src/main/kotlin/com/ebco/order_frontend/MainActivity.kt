@@ -1,4 +1,4 @@
-package com.ebco.wms_v2_frontend
+package com.ebco.order_frontend
 
 import io.flutter.embedding.android.FlutterActivity
 

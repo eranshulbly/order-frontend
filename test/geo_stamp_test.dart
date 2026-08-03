@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:wms_v2_frontend/core/geo_stamp.dart';
+import 'package:order_frontend/core/geo_stamp.dart';
 
 /// The stamp is what makes a location submission evidence rather than a photo
 /// with claims attached, so these check the pixels actually change: the panel is

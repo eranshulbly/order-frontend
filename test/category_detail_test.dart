@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wms_v2_frontend/core/theme.dart';
-import 'package:wms_v2_frontend/models/models.dart';
-import 'package:wms_v2_frontend/screens/category_detail_screen.dart';
+import 'package:order_frontend/core/theme.dart';
+import 'package:order_frontend/models/models.dart';
+import 'package:order_frontend/screens/category_detail_screen.dart';
 
 /// Targets are the dealer's whole target sheet, shown at the level each scheme
 /// is TARGETED: a scheme (Basket 1, …) is one row and one figure, while PG —

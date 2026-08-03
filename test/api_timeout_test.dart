@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wms_v2_frontend/core/api_client.dart';
+import 'package:order_frontend/core/api_client.dart';
 
 /// The boot /auth/me call gates the whole app: the router holds every route on
 /// the splash until it settles. These tests pin the two ways it can stall — a

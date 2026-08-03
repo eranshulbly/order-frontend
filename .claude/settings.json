@@ -55,7 +55,11 @@
       "Bash(awk -F, '{print NF}' 03_part_groups.csv)",
       "PowerShell(docker exec wms_backend python -c \"from werkzeug.security import generate_password_hash; print\\(generate_password_hash\\('sales123'\\)\\)\" 2>&1)",
       "PowerShell(docker cp \"C:\\\\Users\\\\anshu\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-anshu-OneDrive-Desktop-Projects-wms-v2-frontend\\\\18fe81f6-47f7-40f9-8cd5-ca2f757b6c50\\\\scratchpad\\\\seed_dev.sql\" wms_mysql:/tmp/seed_dev.sql; docker exec wms_mysql sh -c \"mysql -uroot -proot_local_pass warehouse_management < /tmp/seed_dev.sql\" 2>&1 | Select-String -NotMatch \"Warning\"; \"seed exit: $LASTEXITCODE\")",
-      "PowerShell(docker cp \"C:\\\\Users\\\\anshu\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-anshu-OneDrive-Desktop-Projects-wms-v2-frontend\\\\18fe81f6-47f7-40f9-8cd5-ca2f757b6c50\\\\rescale_targets.sql\" wms_mysql:/tmp/rescale.sql; docker exec wms_mysql sh -c \"mysql -uroot -proot_local_pass warehouse_management < /tmp/rescale.sql\" 2>&1 | Select-String -NotMatch \"Warning\"; \"exit: $LASTEXITCODE\")"
+      "PowerShell(docker cp \"C:\\\\Users\\\\anshu\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-anshu-OneDrive-Desktop-Projects-wms-v2-frontend\\\\18fe81f6-47f7-40f9-8cd5-ca2f757b6c50\\\\rescale_targets.sql\" wms_mysql:/tmp/rescale.sql; docker exec wms_mysql sh -c \"mysql -uroot -proot_local_pass warehouse_management < /tmp/rescale.sql\" 2>&1 | Select-String -NotMatch \"Warning\"; \"exit: $LASTEXITCODE\")",
+      "PowerShell(Get-Process java, dart, Code, OneDrive -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, @{n='Started';e={$_.StartTime}} | Format-Table -AutoSize)",
+      "Bash(python -c \"pass\")",
+      "Bash(grep -o '.\\\\{0,60\\\\}order_frontend.\\\\{0,40\\\\}' .dart_tool/package_config.json)",
+      "PowerShell($g = \\(Get-Command gh -ErrorAction SilentlyContinue\\).Source; if \\($g\\) { \"gh: $g\"; gh auth status 2>&1 | Select-Object -First 6 } else { \"gh CLI not installed\" })"
     ],
     "additionalDirectories": [
       "C:\\Users\\anshu\\AppData\\Local\\Temp\\claude\\c--Users-anshu-OneDrive-Desktop-Projects-wms-v2-frontend\\18fe81f6-47f7-40f9-8cd5-ca2f757b6c50"
