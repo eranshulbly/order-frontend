@@ -335,6 +335,8 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
                       sku: s,
                       qty: _cart[s.skuCode] ?? 0,
                       onSet: (v) => _setQty(s.skuCode, v),
+                      nameFirst:
+                          ref.watch(actingCompanyProvider)?.labelsByName ?? false,
                     );
                   },
                 ),
@@ -677,10 +679,15 @@ class _ProductCard extends StatelessWidget {
     required this.sku,
     required this.qty,
     required this.onSet,
+    this.nameFirst = false,
   });
   final Sku sku;
   final int qty;
   final ValueChanged<int> onSet;
+
+  /// Swap the two lines: product name as the headline, code as the subtitle.
+  /// See [Company.labelsByName] for when a catalogue wants this.
+  final bool nameFirst;
 
   @override
   Widget build(BuildContext context) {
@@ -698,12 +705,27 @@ class _ProductCard extends StatelessWidget {
                   // Part number leads: it is what a rep reads off a shelf label
                   // or a dealer's list, and it is what they search by. Mono, so a
                   // column of codes is scannable down the page.
-                  Text(sku.skuCode,
-                      style: AppTheme.mono(
-                          size: 14, weight: FontWeight.w600, color: AppTheme.ink)),
-                  const SizedBox(height: 3),
-                  Text(sku.name,
-                      style: const TextStyle(fontSize: 13.5, color: AppTheme.ink2)),
+                  //
+                  // Unless the code is a slug built from the name, in which case
+                  // leading with it puts the noisiest string first and then says
+                  // the name twice. There the name leads and the code drops to a
+                  // subtitle — still shown, because it is what the order is
+                  // placed against, just no longer the thing being scanned.
+                  if (nameFirst) ...[
+                    Text(sku.name,
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.ink)),
+                    const SizedBox(height: 3),
+                    Text(sku.skuCode,
+                        style: AppTheme.mono(size: 12, color: AppTheme.muted)),
+                  ] else ...[
+                    Text(sku.skuCode,
+                        style: AppTheme.mono(
+                            size: 14, weight: FontWeight.w600, color: AppTheme.ink)),
+                    const SizedBox(height: 3),
+                    Text(sku.name,
+                        style: const TextStyle(fontSize: 13.5, color: AppTheme.ink2)),
+                  ],
                   // Unit of measure is 'Pcs.' on all 60k products and price is
                   // unset on every one, so the line only ever read "per Pcs." —
                   // the same words on every card. It comes back on its own the

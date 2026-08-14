@@ -59,10 +59,39 @@
       "PowerShell(Get-Process java, dart, Code, OneDrive -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, @{n='Started';e={$_.StartTime}} | Format-Table -AutoSize)",
       "Bash(python -c \"pass\")",
       "Bash(grep -o '.\\\\{0,60\\\\}order_frontend.\\\\{0,40\\\\}' .dart_tool/package_config.json)",
-      "PowerShell($g = \\(Get-Command gh -ErrorAction SilentlyContinue\\).Source; if \\($g\\) { \"gh: $g\"; gh auth status 2>&1 | Select-Object -First 6 } else { \"gh CLI not installed\" })"
+      "PowerShell($g = \\(Get-Command gh -ErrorAction SilentlyContinue\\).Source; if \\($g\\) { \"gh: $g\"; gh auth status 2>&1 | Select-Object -First 6 } else { \"gh CLI not installed\" })",
+      "Bash(gh release *)",
+      "Bash(flutter --version)",
+      "Bash(flutter doctor *)",
+      "Bash(brew install *)",
+      "Bash(python3 -m http.server 8000 --bind 0.0.0.0)",
+      "Bash(curl -sI http://192.168.0.151:8000/app-release.apk)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" --max-time 3 http://192.168.0.151:5002/)",
+      "Bash(python3 -m py_compile api/modules/sales/field_sales/router_v1.py api/modules/sales/field_sales/service.py api/modules/platform/user_auth/router_v1.py api/shared/db_manager.py)",
+      "Bash(dart format *)",
+      "Bash(git checkout *)",
+      "Bash(cd /Users/soumyaagarwal && grep -rn \"companies\" wms-tool/react-ui/src --include=\"*.js\" | grep -v node_modules | head -15; echo \"=== admin company endpoints ===\"; grep -rn \"route\\('/api/.*compan\" wms-tool/api-server-flask/api --include=\"*.py\" | head)",
+      "Read(//Users/soumyaagarwal/**)",
+      "Bash(python3 -m py_compile api/modules/platform/user_auth/router_admin.py)",
+      "Bash(npx --no-install eslint src/views/admin/tabs/DealerTownUpload.js)",
+      "Bash(python3 -c \"import pandas; print\\('pandas', pandas.__version__\\)\")",
+      "Bash(python3 -m venv pv)",
+      "Bash(./pv/bin/pip install *)",
+      "Bash(./pv/bin/python -c \"import pandas;print\\('pandas',pandas.__version__\\)\")",
+      "Bash(./pv/bin/python check_dealer_upload.py)",
+      "Bash(echo \"LAN IP: $\\(ipconfig getifaddr en0\\)\")",
+      "Bash(curl -sI -m 5 http://192.168.0.151:8000/app-release.apk)",
+      "Bash(docker exec wms_mysql sh -c 'mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" warehouse_management -t -e \" *)",
+      "Bash(python3 -m py_compile api/modules/platform/catalog/router_v1.py)",
+      "Bash(docker exec wms_mysql sh -c 'mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" warehouse_management -e \" *)",
+      "Bash(grep -v \"^$\")"
     ],
     "additionalDirectories": [
-      "C:\\Users\\anshu\\AppData\\Local\\Temp\\claude\\c--Users-anshu-OneDrive-Desktop-Projects-wms-v2-frontend\\18fe81f6-47f7-40f9-8cd5-ca2f757b6c50"
+      "C:\\Users\\anshu\\AppData\\Local\\Temp\\claude\\c--Users-anshu-OneDrive-Desktop-Projects-wms-v2-frontend\\18fe81f6-47f7-40f9-8cd5-ca2f757b6c50",
+      "/Users/soumyaagarwal/wms-tool/api-server-flask/api/shared",
+      "/Users/soumyaagarwal/wms-tool/api-server-flask/api/modules/sales/field_sales",
+      "/Users/soumyaagarwal/wms-tool/react-ui/src/views/admin/tabs",
+      "/Users/soumyaagarwal/wms-tool/api-server-flask/api/modules/platform/catalog"
     ]
   }
 }

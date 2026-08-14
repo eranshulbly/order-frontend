@@ -235,29 +235,37 @@ class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SectionHead('By category', caption: a.month),
-                        if (lines.isEmpty)
-                          const Card(
-                              child: EmptyState('No sales recorded for this dealer.'))
-                        else
-                          PaperList(
-                            children: [
-                              for (final l in lines)
-                                _CategoryRow(
-                                  line: l,
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => CategoryDetailScreen(
-                                        line: l,
-                                        dealer: dealer,
-                                        dealerName: dealerName,
-                                        month: a.month,
+                        // A company that sets no targets has no category sheet to
+                        // show — only what this dealer has been invoiced this
+                        // month, with nothing beneath it to drill into.
+                        if (!a.hasTargets) ...[
+                          SectionHead('This month', caption: a.month),
+                          _DealerTotal(a.sales ?? 0),
+                        ] else ...[
+                          SectionHead('By category', caption: a.month),
+                          if (lines.isEmpty)
+                            const Card(
+                                child: EmptyState('No sales recorded for this dealer.'))
+                          else
+                            PaperList(
+                              children: [
+                                for (final l in lines)
+                                  _CategoryRow(
+                                    line: l,
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => CategoryDetailScreen(
+                                          line: l,
+                                          dealer: dealer,
+                                          dealerName: dealerName,
+                                          month: a.month,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                            ],
-                          ),
+                              ],
+                            ),
+                        ],
                         const SizedBox(height: 22),
                         ..._lastVisitNote(dealerId),
                       ],
@@ -591,6 +599,32 @@ class _NoteComposerState extends State<_NoteComposer> {
       ),
     );
   }
+}
+
+/// What this dealer has been invoiced this month, for a company that sets no
+/// targets. Deliberately not a [_CategoryRow]: there is no target behind the
+/// figure, and nothing underneath it to open.
+class _DealerTotal extends StatelessWidget {
+  const _DealerTotal(this.sales);
+  final double sales;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(15, 16, 15, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(Fmt.rupees(sales),
+                  style: AppTheme.mono(
+                      size: 24, weight: FontWeight.w600, color: AppTheme.ink)),
+              const SizedBox(height: 4),
+              const Text('invoiced to this dealer',
+                  style: TextStyle(fontSize: 12.5, color: AppTheme.muted)),
+            ],
+          ),
+        ),
+      );
 }
 
 /// One category's standing for the month: sales, target and the achievement bar.

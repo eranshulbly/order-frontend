@@ -69,10 +69,21 @@ final _earlierNote = VisitNote(
   author: 'ramesh',
 );
 
+/// What an invoices-mode company sends back: this dealer's month total, and no
+/// targets or categories to break it down by.
+final _invoicedOnly = DealerAnalytics(
+  month: 'August 2026',
+  target: 0,
+  sales: 124500,
+  hasTargets: false,
+  dataThrough: DateTime.now().subtract(const Duration(days: 10)),
+);
+
 // ignore: library_private_types_in_public_api — a test helper, not an API.
 Future<_FakeVisitsRepo> pumpSession(
   WidgetTester tester, {
   List<VisitNote> notes = const [],
+  DealerAnalytics? analytics,
 }) async {
   final repo = _FakeVisitsRepo();
   await tester.pumpWidget(
@@ -81,7 +92,7 @@ Future<_FakeVisitsRepo> pumpSession(
         visitProvider.overrideWith(_FakeVisit.new),
         visitsRepoProvider.overrideWithValue(repo),
         dealersProvider.overrideWith((ref) => const <Dealer>[]),
-        dealerAnalyticsProvider.overrideWith((ref, id) => _analytics),
+        dealerAnalyticsProvider.overrideWith((ref, id) => analytics ?? _analytics),
         dealerOrdersProvider.overrideWith((ref, id) => const <OrderListItem>[]),
         dealerNotesProvider.overrideWith((ref, id) => notes),
       ],
@@ -116,6 +127,27 @@ void main() {
 
     // Import lag is stated wherever month figures are shown.
     expect(find.textContaining('days behind'), findsOneWidget);
+  });
+
+  testWidgets('a company with no targets shows the total, not a category sheet',
+      (tester) async {
+    await pumpSession(tester, analytics: _invoicedOnly, notes: [_earlierNote]);
+
+    // The month's invoiced total is the whole pane.
+    expect(find.text('THIS MONTH'), findsOneWidget);
+    expect(find.text('₹1,24,500'), findsOneWidget);
+    expect(find.text('invoiced to this dealer'), findsOneWidget);
+
+    // Nothing target- or category-shaped survives: no category heading, no
+    // per-category rows, and nothing naming a target the company never set.
+    expect(find.text('By category'), findsNothing);
+    expect(find.textContaining('Target'), findsNothing);
+    for (final c in ['Parts', 'Pro Parts', 'Oils', 'Batteries']) {
+      expect(find.text(c), findsNothing, reason: '$c should not be listed');
+    }
+
+    // The visit log is not analytics, and stays.
+    expect(find.text('LAST VISIT'), findsOneWidget);
   });
 
   testWidgets('overview surfaces the last visit note', (tester) async {

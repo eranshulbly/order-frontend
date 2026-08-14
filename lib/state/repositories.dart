@@ -545,6 +545,18 @@ final dealersProvider =
 final companiesProvider =
     FutureProvider<List<Company>>((ref) => ref.watch(companiesRepoProvider).list());
 
+/// The company whose conventions the UI follows, or null when there isn't one.
+///
+/// A field rep is granted exactly one company, so that grant is the answer.
+/// Anyone holding several (or `company:all`) has no single answer — an admin
+/// looking at every company at once shouldn't have the screen silently adopt
+/// one of their conventions — so those callers get null and the defaults stand.
+/// Mirrors `_caller_company` on the backend, deliberately.
+final actingCompanyProvider = Provider<Company?>((ref) {
+  final companies = ref.watch(companiesProvider).value ?? const <Company>[];
+  return companies.length == 1 ? companies.first : null;
+});
+
 /// Orders raised **today** for a single dealer — used by the dealer check-in
 /// session. The backend already scopes a salesperson to their own orders +
 /// company; the date bounds narrow it to the current day's visit.

@@ -91,12 +91,19 @@ class SalesSummary {
   /// figures are rather than assuming they include today.
   final DateTime? dataThrough;
 
+  /// Whether this company sets targets at all. False on an invoices-mode company:
+  /// [sales] is the month's invoiced total and there is genuinely nothing to
+  /// measure it against — which is not the same as a target that exists but is
+  /// unset, and must not be drawn as 0% achieved.
+  final bool hasTargets;
+
   const SalesSummary({
     this.month,
     required this.sales,
     required this.target,
     this.pct,
     this.dataThrough,
+    this.hasTargets = true,
   });
 
   factory SalesSummary.fromJson(Map<String, dynamic> j) => SalesSummary(
@@ -105,6 +112,7 @@ class SalesSummary {
         target: _toDouble(j['target']) ?? 0,
         pct: _toDouble(j['pct']),
         dataThrough: DateTime.tryParse((j['data_through'] ?? '') as String),
+        hasTargets: j['has_targets'] as bool? ?? true,
       );
 }
 
@@ -260,12 +268,23 @@ class DealerAnalytics {
   final List<CategoryStats> categories;
   final List<CategorySale> categorySales;
 
+  /// This dealer's month total. Only carried by an invoices-mode company, where
+  /// it is the whole payload; the targets path splits its sales across
+  /// [categories] instead and leaves this null.
+  final double? sales;
+
+  /// False on an invoices-mode company: no targets and no category breakdown, so
+  /// the session shows the total alone rather than an empty target sheet.
+  final bool hasTargets;
+
   const DealerAnalytics({
     this.month,
     required this.target,
     this.dataThrough,
     this.categories = const [],
     this.categorySales = const [],
+    this.sales,
+    this.hasTargets = true,
   });
 
   /// A synthesized "Sales" entry first (Parts + Pro Parts combined, vs the whole
@@ -296,6 +315,8 @@ class DealerAnalytics {
         categorySales: (j['category_sales'] as List? ?? const [])
             .map((e) => CategorySale.fromJson(e as Map<String, dynamic>))
             .toList(),
+        sales: _toDouble(j['sales']),
+        hasTargets: j['has_targets'] as bool? ?? true,
       );
 }
 
@@ -388,18 +409,31 @@ class Company {
   /// 'itemised' — reps pick dealer and products in the app.
   final String orderCaptureMode;
 
+  /// 'code_first' — the order picker leads with the part number, which is what a
+  ///                Hero rep reads off a shelf label and searches by.
+  /// 'name_first' — it leads with the product name. For a catalogue whose codes
+  ///                are slugs built from the name ('CADI-ALERTRIZ-5MG-TAB-30X10T'),
+  ///                leading with the code puts the noisiest string first and
+  ///                repeats the name back at itself.
+  final String catalogLabelMode;
+
   const Company({
     required this.companyId,
     required this.name,
     this.orderCaptureMode = 'itemised',
+    this.catalogLabelMode = 'code_first',
   });
 
   bool get capturesByPhoto => orderCaptureMode == 'photo';
+
+  /// Whether the product name is the row's headline rather than its subtitle.
+  bool get labelsByName => catalogLabelMode == 'name_first';
 
   factory Company.fromJson(Map<String, dynamic> j) => Company(
         companyId: _toInt(j['company_id']),
         name: j['name'] as String,
         orderCaptureMode: j['order_capture_mode'] as String? ?? 'itemised',
+        catalogLabelMode: j['catalog_label_mode'] as String? ?? 'code_first',
       );
 }
 

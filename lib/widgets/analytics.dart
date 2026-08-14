@@ -8,6 +8,12 @@ import 'paper.dart';
 /// A month target-achievement card: the % big, a progress bar, and sales vs
 /// target underneath. Used by the check-in home for the exec's own month.
 /// [SalesSummary.pct] null / no target shows a muted "no target set".
+///
+/// On a company that sets no targets ([SalesSummary.hasTargets] false) the whole
+/// achievement half is dropped and the card states the month's total on its own.
+/// An em-dash percentage over an empty bar would read as "you have achieved
+/// nothing" — or as figures that failed to load — where the truth is that there
+/// is nothing to achieve against.
 class AchievementCard extends StatelessWidget {
   const AchievementCard({super.key, required this.title, required this.summary});
   final String title;
@@ -15,6 +21,8 @@ class AchievementCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!summary.hasTargets) return _salesOnly();
+
     final pct = summary.pct;
 
     return Card(
@@ -67,6 +75,36 @@ class AchievementCard extends StatelessWidget {
       ),
     );
   }
+
+  /// The no-targets card: the month's figure, and nothing implying a denominator.
+  /// Keeps the data-currency footnote, which matters more here than on the target
+  /// card — this total moves only when invoices are uploaded.
+  Widget _salesOnly() => Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [title, if (summary.month != null) summary.month!]
+                    .join(' · ')
+                    .toUpperCase(),
+                style: AppTheme.eyebrow(),
+              ),
+              const SizedBox(height: 8),
+              Text(Fmt.rupees(summary.sales),
+                  style: AppTheme.mono(
+                      size: 26, weight: FontWeight.w600, color: AppTheme.ink)),
+              if (summary.dataThrough != null) ...[
+                const SizedBox(height: 13),
+                const Divider(height: 1, color: AppTheme.ruleSoft),
+                const SizedBox(height: 10),
+                _DataThrough(summary.dataThrough!),
+              ],
+            ],
+          ),
+        ),
+      );
 
   static String _trim(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
