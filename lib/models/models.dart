@@ -531,6 +531,33 @@ class Dealer {
 // Catalog
 // ---------------------------------------------------------------------------
 
+/// One rung of a product's packaging ladder that may be ordered in — a box, a case.
+///
+/// Which units these are is decided per PRODUCT by the server, not by the app knowing
+/// who the supplier is: Cadila's tablets come back with BOX and CASE and no piece-level
+/// rung, a Hero part comes back with none at all. The app renders what it is given, so a
+/// new supplier with a different ladder needs no app release.
+class OrderUnit {
+  final String code; // 'BOX' | 'CASE' | …
+  final String? label; // '30X10T' — the supplier's own pack wording, when it has one
+
+  /// How many priced units (strips, pieces) one of these is. The order is submitted in
+  /// priced units, so this is the multiplier — and it comes from the server so the
+  /// conversion has one definition rather than one per client.
+  final double qtyInPriceUom;
+
+  const OrderUnit({required this.code, this.label, required this.qtyInPriceUom});
+
+  factory OrderUnit.fromJson(Map<String, dynamic> j) => OrderUnit(
+        code: j['code'] as String,
+        label: j['label'] as String?,
+        qtyInPriceUom: _toDouble(j['qty_in_price_uom']) ?? 1,
+      );
+
+  /// 'CASE (30X10T)' when the supplier named the pack, else just 'CASE'.
+  String get display => label == null || label!.isEmpty ? code : '$code ($label)';
+}
+
 class Sku {
   final String skuCode; // primary key / identity
   final String name;
@@ -539,6 +566,14 @@ class Sku {
   final double? price;
   final bool isActive;
 
+  /// Empty for a product with no packaging ladder, which is every Hero part. The picker
+  /// reads that as "one implicit unit" and behaves exactly as it always has.
+  final List<OrderUnit> orderUnits;
+
+  /// The unit the price is quoted per ('strip'), which is also the unit the order is
+  /// submitted in. Null when the product has no ladder.
+  final String? priceUom;
+
   const Sku({
     required this.skuCode,
     required this.name,
@@ -546,7 +581,13 @@ class Sku {
     this.categoryId,
     this.price,
     required this.isActive,
+    this.orderUnits = const [],
+    this.priceUom,
   });
+
+  /// True when the rep must choose a pack — Cadila's products cannot be ordered as
+  /// loose pieces, so there is a real decision to make before a quantity means anything.
+  bool get hasPackChoice => orderUnits.isNotEmpty;
 
   factory Sku.fromJson(Map<String, dynamic> j) => Sku(
         skuCode: j['sku_code'] as String,
@@ -555,6 +596,11 @@ class Sku {
         categoryId: j['category_id'] == null ? null : _toInt(j['category_id']),
         price: _toDouble(j['price']),
         isActive: j['is_active'] as bool? ?? true,
+        orderUnits: [
+          for (final u in (j['order_units'] as List? ?? const []))
+            OrderUnit.fromJson(u as Map<String, dynamic>),
+        ],
+        priceUom: j['price_uom'] as String?,
       );
 }
 

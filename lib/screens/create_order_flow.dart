@@ -29,7 +29,7 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   // 0 = select dealer, 1 = catalog, 2 = cart, 3 = success.
   late int _step = widget.presetDealer == null ? 0 : 1;
   late Dealer? _dealer = widget.presetDealer;
-  final Map<String, int> _cart = {}; // skuCode -> quantity
+  final Map<String, _Line> _cart = {}; // skuCode -> quantity + chosen pack
   String _dealerQ = '';
   String _productQ = '';
 
@@ -42,15 +42,38 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   Order? _created;
 
   int get _cartLines => _cart.length;
-  int get _cartUnits => _cart.values.fold(0, (a, b) => a + b);
 
-  void _setQty(String sku, int q) {
+  /// Packs across the whole cart — boxes and cases counted as they were entered, not
+  /// expanded into strips. "3 packs" is what the rep just did; the strip total is a
+  /// per-line detail and summing it here would read as a wildly bigger order.
+  int get _cartUnits => _cart.values.fold(0, (a, l) => a + l.qty);
+
+  /// 'pack' once anything is ordered by the box or the case, else 'unit'.
+  String get _cartNoun =>
+      _cart.values.any((l) => l.unit != null) ? 'pack' : 'unit';
+
+  /// Default pack for a product: the SMALLEST orderable one. Getting a box by accident
+  /// is a recoverable mistake; getting a case is 66 boxes of it.
+  OrderUnit? _defaultUnit(Sku s) => s.orderUnits.isEmpty ? null : s.orderUnits.first;
+
+  void _setQty(String sku, int q, {Sku? of}) {
     setState(() {
       if (q <= 0) {
         _cart.remove(sku);
       } else {
-        _cart[sku] = q;
+        final existing = _cart[sku];
+        _cart[sku] = _Line(
+          qty: q,
+          unit: existing?.unit ?? (of == null ? null : _defaultUnit(of)),
+        );
       }
+    });
+  }
+
+  void _setUnit(String sku, OrderUnit unit) {
+    setState(() {
+      final existing = _cart[sku];
+      if (existing != null) _cart[sku] = _Line(qty: existing.qty, unit: unit);
     });
   }
 
@@ -333,8 +356,11 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
                     final s = list[i];
                     return _ProductCard(
                       sku: s,
-                      qty: _cart[s.skuCode] ?? 0,
-                      onSet: (v) => _setQty(s.skuCode, v),
+                      line: _cart[s.skuCode],
+                      // `of: s` lets the first tap pick the product's default pack —
+                      // without it a Cadila line would have a quantity and no unit.
+                      onSet: (v) => _setQty(s.skuCode, v, of: s),
+                      onPickUnit: (u) => _setUnit(s.skuCode, u),
                       nameFirst:
                           ref.watch(actingCompanyProvider)?.labelsByName ?? false,
                     );
@@ -402,8 +428,9 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
             if (byCode[code] != null)
               _CartCard(
                 sku: byCode[code]!,
-                qty: _cart[code] ?? 0,
-                onSet: (v) => _setQty(code, v),
+                line: _cart[code],
+                onSet: (v) => _setQty(code, v, of: byCode[code]),
+                onPickUnit: (u) => _setUnit(code, u),
                 onRemove: () => _setQty(code, 0),
               ),
         ],
@@ -497,7 +524,10 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
               children: [
                 Text('$_cartLines line${_cartLines == 1 ? '' : 's'}',
                     style: const TextStyle(fontSize: 13, color: Color(0xFF4A4D48))),
-                Text('$_cartUnits unit${_cartUnits == 1 ? '' : 's'}',
+                // "packs" once anything in the cart is ordered by the box or case —
+                // calling 3 cases "3 units" beside a 3,960-strip line reads as a
+                // contradiction and invites the rep to distrust one of the two.
+                Text('$_cartUnits $_cartNoun${_cartUnits == 1 ? '' : 's'}',
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w700)),
               ],
@@ -587,8 +617,12 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
     }
 
     try {
+      // Converted to the priced unit here, once, using the factor the server sent with
+      // the SKU: "2 cases" leaves the app as 3,960 strips. The chosen pack is a UI
+      // concept — every reader downstream deals in one unit and cannot be out by a pack.
       final items = [
-        for (final e in _cart.entries) (skuCode: e.key, quantity: e.value),
+        for (final e in _cart.entries)
+          (skuCode: e.key, quantity: e.value.pricedQty),
       ];
       final order = await ref.read(ordersRepoProvider).create(
             dealerId: _dealer!.dealerId,
@@ -665,6 +699,84 @@ class _Avatar extends StatelessWidget {
   }
 }
 
+/// A cart line: how many, and of which pack.
+///
+/// `unit` is null for a product with no packaging ladder — every Hero part — and the
+/// quantity then IS the quantity, exactly as before this existed.
+class _Line {
+  const _Line({required this.qty, this.unit});
+  final int qty;
+  final OrderUnit? unit;
+
+  /// The quantity in the product's priced unit, which is what the order is submitted in.
+  /// Rounded, because a pack factor is a whole number of strips in practice and a
+  /// fractional line quantity would be rejected downstream.
+  int get pricedQty =>
+      unit == null ? qty : (qty * unit!.qtyInPriceUom).round();
+}
+
+/// The pack selector: BOX / CASE as tappable chips.
+///
+/// Chips rather than a dropdown because there are only ever two or three, the choice is
+/// consequential (a case is 66 boxes), and a rep working one-handed on a shop floor
+/// should not have to open a menu to see what the options even are.
+class _UnitChips extends StatelessWidget {
+  const _UnitChips({required this.units, required this.selected, required this.onPick});
+  final List<OrderUnit> units;
+  final OrderUnit? selected;
+  final ValueChanged<OrderUnit> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final u in units)
+          GestureDetector(
+            onTap: () => onPick(u),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              decoration: BoxDecoration(
+                color: u.code == selected?.code
+                    ? AppTheme.primary.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                border: Border.all(
+                  color: u.code == selected?.code ? AppTheme.primary : const Color(0xFFD8DEE9),
+                  width: u.code == selected?.code ? 1.5 : 1,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                u.code,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: u.code == selected?.code ? FontWeight.w700 : FontWeight.w500,
+                  color: u.code == selected?.code ? AppTheme.primary : AppTheme.ink2,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// "2 CASE = 3,960 strips" — the sentence that stops a rep ordering 66x what they meant.
+/// Only shown once a quantity exists and the pack actually multiplies.
+Widget? _packMath(Sku sku, _Line? line) {
+  final unit = line?.unit;
+  if (line == null || unit == null || unit.qtyInPriceUom <= 1) return null;
+  final priced = line.pricedQty;
+  final per = sku.priceUom ?? 'units';
+  return Text(
+    '${line.qty} ${unit.code} = ${Fmt.number(priced)} $per'
+    '${unit.label == null || unit.label!.isEmpty ? '' : ' · ${unit.label}'}',
+    style: const TextStyle(
+        fontSize: 11.5, color: AppTheme.primary, fontWeight: FontWeight.w600),
+  );
+}
+
 /// Pieces is the whole catalogue's unit, so saying it adds nothing; anything
 /// else is worth a rep's attention before they type a quantity.
 bool _uncommonUom(Sku s) {
@@ -677,13 +789,17 @@ bool _hasDetail(Sku s) => s.price != null || _uncommonUom(s);
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.sku,
-    required this.qty,
+    required this.line,
     required this.onSet,
+    this.onPickUnit,
     this.nameFirst = false,
   });
   final Sku sku;
-  final int qty;
+  final _Line? line;
   final ValueChanged<int> onSet;
+  final ValueChanged<OrderUnit>? onPickUnit;
+
+  int get qty => line?.qty ?? 0;
 
   /// Swap the two lines: product name as the headline, code as the subtitle.
   /// See [Company.labelsByName] for when a catalogue wants this.
@@ -691,6 +807,7 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final packMath = _packMath(sku, line);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -740,6 +857,21 @@ class _ProductCard extends StatelessWidget {
                       style: const TextStyle(fontSize: 12, color: AppTheme.muted),
                     ),
                   ],
+                  // The pack choice sits under the product, not beside the stepper:
+                  // it belongs to the product ("this is sold by the box or the case"),
+                  // and a rep reads it before deciding how many.
+                  if (sku.hasPackChoice && qty > 0 && onPickUnit != null) ...[
+                    const SizedBox(height: 8),
+                    _UnitChips(
+                      units: sku.orderUnits,
+                      selected: line?.unit,
+                      onPick: onPickUnit!,
+                    ),
+                  ],
+                  if (packMath != null) ...[
+                    const SizedBox(height: 5),
+                    packMath,
+                  ],
                 ],
               ),
             ),
@@ -752,7 +884,11 @@ class _ProductCard extends StatelessWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20)),
                     ),
-                    child: const Text('Add'),
+                    // Named for what it produces: 'Add box' reads as one box, where a
+                    // bare 'Add' next to a pack list leaves the rep guessing which.
+                    child: Text(sku.hasPackChoice
+                        ? 'Add ${sku.orderUnits.first.code.toLowerCase()}'
+                        : 'Add'),
                   )
                 : _QtyStepper(qty: qty, onSet: onSet),
           ],
@@ -765,17 +901,22 @@ class _ProductCard extends StatelessWidget {
 class _CartCard extends StatelessWidget {
   const _CartCard({
     required this.sku,
-    required this.qty,
+    required this.line,
     required this.onSet,
     required this.onRemove,
+    this.onPickUnit,
   });
   final Sku sku;
-  final int qty;
+  final _Line? line;
   final ValueChanged<int> onSet;
   final VoidCallback onRemove;
+  final ValueChanged<OrderUnit>? onPickUnit;
+
+  int get qty => line?.qty ?? 0;
 
   @override
   Widget build(BuildContext context) {
+    final packMath = _packMath(sku, line);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -808,12 +949,27 @@ class _CartCard extends StatelessWidget {
                 ),
               ],
             ),
+            // The pack is re-selectable in the cart, not just in the picker: the review
+            // step is where a rep notices they meant cases, and making them go back to
+            // the catalogue to change it is how an order gets submitted wrong.
+            if (sku.hasPackChoice && onPickUnit != null) ...[
+              const SizedBox(height: 8),
+              _UnitChips(
+                units: sku.orderUnits,
+                selected: line?.unit,
+                onPick: onPickUnit!,
+              ),
+            ],
             const SizedBox(height: 6),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('per ${sku.uom ?? 'unit'}',
-                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48))),
+                Expanded(
+                  child: packMath ??
+                      Text('per ${sku.uom ?? 'unit'}',
+                          style: const TextStyle(
+                              fontSize: 12.5, color: Color(0xFF4A4D48))),
+                ),
                 _QtyStepper(qty: qty, onSet: onSet),
               ],
             ),

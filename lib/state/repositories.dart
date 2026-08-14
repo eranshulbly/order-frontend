@@ -74,6 +74,10 @@ class OrdersRepo {
           'location_accuracy_m': accuracyM,
           'expected_delivery_date':
               expectedDeliveryDate?.toIso8601String().split('T').first,
+          // `quantity` is already in the product's PRICED unit — the caller converted the
+          // rep's "2 cases" with the factor the server sent alongside the SKU. Sending
+          // cases would mean every downstream reader (picking, the DMS file, stock) had to
+          // know the pack to interpret the number, and one that didn't would be out by 66x.
           'items': [
             for (final it in items)
               {'sku_code': it.skuCode, 'quantity_requested': it.quantity},
