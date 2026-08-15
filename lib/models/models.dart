@@ -63,6 +63,20 @@ class CurrentUser {
         hasAllCompanies: j['has_all_companies'] as bool? ?? false,
       );
 
+  /// Mirrors `/auth/me` exactly so a cached copy round-trips back through
+  /// [CurrentUser.fromJson]. One shape means the offline path can never drift
+  /// from the online one — there is only ever a single parser to keep correct.
+  Map<String, dynamic> toJson() => {
+        'user_id': userId,
+        'username': username,
+        'permissions': permissions,
+        'roles': roles,
+        'warehouse_ids': warehouseIds,
+        'has_all_warehouses': hasAllWarehouses,
+        'company_ids': companyIds,
+        'has_all_companies': hasAllCompanies,
+      };
+
   bool can(String permission) => permissions.contains(permission);
 
   bool hasRole(String role) => roles.contains(role);
@@ -368,6 +382,20 @@ class DealerVisit {
         checkOutAt: _toDate(j['check_out_at']),
         notes: j['notes'] as String?,
       );
+
+  /// Mirrors `/visits/active` so a cached visit round-trips through
+  /// [DealerVisit.fromJson]. Timestamps go out in the same zone-less local form
+  /// the backend emits (see `_toDate`), so a cached visit and a fetched one parse
+  /// identically rather than differing by the device's UTC offset.
+  Map<String, dynamic> toJson() => {
+        'visit_id': visitId,
+        'dealer_id': dealerId,
+        'dealer_name': dealerName,
+        'status': status,
+        'check_in_at': checkInAt?.toIso8601String(),
+        'check_out_at': checkOutAt?.toIso8601String(),
+        'notes': notes,
+      };
 }
 
 /// One dealer's note from a past (or the current) visit, as the Notes tab lists
@@ -553,6 +581,16 @@ class OrderUnit {
         label: j['label'] as String?,
         qtyInPriceUom: _toDouble(j['qty_in_price_uom']) ?? 1,
       );
+
+  /// Mirrors the API shape so the pack ladder survives a round trip through the
+  /// local catalog cache. Without this a cold start loses the ladder, the picker
+  /// stops offering packs, and quantities go out in pieces instead of the priced
+  /// unit — the 66x error `_Line.pricedQty` exists to prevent.
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'label': label,
+        'qty_in_price_uom': qtyInPriceUom,
+      };
 
   /// 'CASE (30X10T)' when the supplier named the pack, else just 'CASE'.
   String get display => label == null || label!.isEmpty ? code : '$code ($label)';

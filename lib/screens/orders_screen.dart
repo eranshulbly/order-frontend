@@ -1058,7 +1058,11 @@ class _OrderPhoto extends ConsumerWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.network(
-                '${AppConfig.apiRoot}${attachment.url}',
+                // Thumbnail in the list. At full size this is ~1MB per order and
+                // the row is 160px tall — nobody can read an order sheet at that
+                // size anyway, so the bytes bought nothing. Tapping through still
+                // fetches the original, which is where reading actually happens.
+                '${AppConfig.apiRoot}${attachment.url}?size=thumb',
                 headers: {'Authorization': 'Bearer $token'},
                 height: 160,
                 width: double.infinity,

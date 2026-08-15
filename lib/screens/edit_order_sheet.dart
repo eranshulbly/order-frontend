@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api_client.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../state/auth.dart';
+import '../state/outbox.dart';
+import '../state/outbox_drainer.dart';
 import '../state/repositories.dart';
 import '../widgets/common.dart';
 
@@ -50,23 +53,67 @@ class _EditOrderSheetState extends ConsumerState<EditOrderSheet> {
       _saving = true;
       _error = null;
     });
+    final items = [
+      for (final e in _qty.entries) (skuCode: e.key, quantity: e.value),
+    ];
     try {
       await ref.read(ordersRepoProvider).update(
             widget.order.orderId,
-            items: [
-              for (final e in _qty.entries) (skuCode: e.key, quantity: e.value),
-            ],
+            items: items,
             notes: _notes.text.trim(),
           );
       ref.invalidate(orderProvider(widget.order.orderId));
       ref.invalidate(ordersProvider);
       ref.invalidate(ordersFilteredProvider);
       if (mounted) Navigator.of(context).pop(true);
+      return;
+    } on ApiException catch (e) {
+      // A refusal is final: the API rejects an amend once the order has been
+      // approved or picked, and queueing that would only defer the same 409.
+      if (e.statusCode != null) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _error = e.message;
+          });
+        }
+        return;
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e is ApiException ? e.message : '$e';
+          _error = '$e';
+        });
+      }
+      return;
+    }
+
+    // No answer from the server. Transcribing a paper order is careful work —
+    // losing it to a dropped connection would mean doing it all again — so it
+    // goes in the queue instead.
+    try {
+      final store = await ref.read(outboxStoreProvider.future);
+      await store.enqueue(
+        kind: OutboxKind.orderUpdate,
+        userId: ref.read(authProvider).user?.userId,
+        payload: {
+          'order_id': widget.order.orderId,
+          'notes': _notes.text.trim(),
+          'items': [
+            for (final it in items)
+              {'sku_code': it.skuCode, 'quantity_requested': it.quantity},
+          ],
+        },
+      );
+      await ref.read(outboxDrainerProvider).drain();
+      ref.invalidate(pendingCountProvider);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Could not save these changes on this device: $e';
         });
       }
     }

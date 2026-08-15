@@ -40,6 +40,10 @@ kotlin {
     }
 }
 
+// No extra native dependencies on purpose. androidx.work + okhttp were added for
+// background upload and crashed the app on launch before Dart started; see
+// MainActivity.kt. Adding native libraries here needs a device to test on.
+
 flutter {
     source = "../.."
 }

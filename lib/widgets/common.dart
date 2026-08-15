@@ -65,7 +65,23 @@ class AsyncValueView<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Stale data beats an error card. Once anything has loaded, a later refresh
+    // failing is a reason to say "this may be out of date", not to take the
+    // screen away — a rep standing in a shop can work from yesterday's numbers
+    // and can do nothing at all with a red icon.
+    if (value.hasError && value.hasValue) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _StaleBanner(onRetry: onRetry),
+          Expanded(child: builder(value.requireValue)),
+        ],
+      );
+    }
+
     return value.when(
+      // Same rule while a refresh is in flight: keep showing what we have.
+      skipLoadingOnRefresh: true,
       loading: () => const Center(
         child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()),
       ),
@@ -87,6 +103,41 @@ class AsyncValueView<T> extends StatelessWidget {
         ),
       ),
       data: builder,
+    );
+  }
+}
+
+/// Says the data on screen could not be refreshed, without hiding it.
+class _StaleBanner extends StatelessWidget {
+  const _StaleBanner({this.onRetry});
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFFFDF6E3),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off, size: 16, color: Color(0xFF8A6D1F)),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Showing saved data — could not reach the server.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF8A6D1F)),
+            ),
+          ),
+          if (onRetry != null)
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: const Color(0xFF8A6D1F),
+              ),
+              child: const Text('Retry', style: TextStyle(fontSize: 12.5)),
+            ),
+        ],
+      ),
     );
   }
 }

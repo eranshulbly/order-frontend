@@ -79,6 +79,14 @@ final _invoicedOnly = DealerAnalytics(
   dataThrough: DateTime.now().subtract(const Duration(days: 10)),
 );
 
+/// The dealer book is cache-backed now, so it is a notifier rather than a plain
+/// future. This screen never reads it, so an empty list is enough — it only has
+/// to stop the real one reaching for SQLite under `flutter test`.
+class _FakeDealers extends DealersNotifier {
+  @override
+  Future<List<Dealer>> build() async => const <Dealer>[];
+}
+
 // ignore: library_private_types_in_public_api — a test helper, not an API.
 Future<_FakeVisitsRepo> pumpSession(
   WidgetTester tester, {
@@ -91,7 +99,10 @@ Future<_FakeVisitsRepo> pumpSession(
       overrides: [
         visitProvider.overrideWith(_FakeVisit.new),
         visitsRepoProvider.overrideWithValue(repo),
-        dealersProvider.overrideWith((ref) => const <Dealer>[]),
+        dealersProvider.overrideWith(_FakeDealers.new),
+        // `analytics ?? _analytics` keeps the invoices-mode test able to swap in
+        // a targetless payload; the notifier form is what the cache-backed
+        // dealersProvider now requires.
         dealerAnalyticsProvider.overrideWith((ref, id) => analytics ?? _analytics),
         dealerOrdersProvider.overrideWith((ref, id) => const <OrderListItem>[]),
         dealerNotesProvider.overrideWith((ref, id) => notes),

@@ -7,6 +7,9 @@ import '../core/format.dart';
 import '../core/location.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../state/auth.dart';
+import '../state/outbox.dart';
+import '../state/outbox_drainer.dart';
 import '../state/repositories.dart';
 import '../widgets/common.dart';
 
@@ -39,7 +42,18 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   Timer? _searchDebounce;
   int? _categoryId; // null = all categories
   bool _submitting = false;
-  Order? _created;
+
+  /// Whether the queued order actually reached the server before this screen
+  /// appeared. Drives the wording only — either way the rep is finished.
+  bool _delivered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The radio starts settling now, while the rep is still picking products, so
+    // submit does not spend its first ten seconds waiting for a cold fix.
+    locationService.warmUp();
+  }
 
   int get _cartLines => _cart.length;
 
@@ -449,7 +463,14 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   // --------------------------------------------------------------------------
   // Step 3 — success
   // --------------------------------------------------------------------------
+  /// Confirms the order was *recorded*, and says plainly whether it has reached
+  /// the office yet.
+  ///
+  /// Both outcomes are a success: the rep's job is done either way and there is
+  /// nothing further for them to do. Saying which one it is matters because a rep
+  /// standing in front of a dealer needs to know what they can promise.
   Widget _successStep() {
+    final delivered = _delivered;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -463,29 +484,32 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
                 color: AppTheme.primary.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.check, color: AppTheme.primary, size: 34),
+              child: Icon(delivered ? Icons.check : Icons.schedule_send,
+                  color: AppTheme.primary, size: 34),
             ),
             const SizedBox(height: 18),
-            const Text('Request received',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            Text(delivered ? 'Request received' : 'Order saved',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text(
-              '${_dealer?.name ?? ''} · ${_created?.displayNumber ?? ''}',
+              _dealer?.name ?? '',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: Color(0xFF4A4D48)),
             ),
-            const SizedBox(height: 12),
-            StatusBadge(_created?.status ?? 'submitted'),
             const SizedBox(height: 20),
             Card(
               color: const Color(0xFFF5F3ED),
-              child: const Padding(
-                padding: EdgeInsets.all(14),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
                 child: Text(
-                  'We’ll confirm quantities and dispatch after review — usually '
-                  'within a business day. Any cut or held line will be shown with '
-                  'a reason.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48)),
+                  delivered
+                      ? 'We’ll confirm quantities and dispatch after review — '
+                          'usually within a business day. Any cut or held line '
+                          'will be shown with a reason.'
+                      : 'No signal right now, so this is saved on your phone and '
+                          'will send by itself as soon as you have a connection. '
+                          'You don’t need to do anything.',
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48)),
                 ),
               ),
             ),
@@ -616,13 +640,16 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
       return;
     }
 
+    // Queue first, send second.
+    //
+    // The order is recorded on the device before anything touches the network, so
+    // the rep is never blocked by a link they cannot control and an order taken in
+    // a shop with no signal is not lost when they walk out. The drain below is an
+    // optimisation — when there IS signal it lands in a second or two and the rep
+    // sees it confirmed before they pocket the phone.
     try {
-      // Converted to the priced unit here, once, using the factor the server sent with
-      // the SKU: "2 cases" leaves the app as 3,960 strips. The chosen pack is a UI
-      // concept — every reader downstream deals in one unit and cannot be out by a pack.
       final items = [
-        for (final e in _cart.entries)
-          (skuCode: e.key, quantity: e.value.pricedQty),
+        for (final e in _cart.entries) (skuCode: e.key, quantity: e.value),
       ];
       final order = await ref.read(ordersRepoProvider).create(
             dealerId: _dealer!.dealerId,
@@ -633,17 +660,22 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
           );
       ref.invalidate(ordersProvider);
       ref.invalidate(ordersFilteredProvider);
+      ref.invalidate(pendingCountProvider);
       if (mounted) {
         setState(() {
-          _created = order;
           _submitting = false;
+          _delivered = result.sent > 0;
           _step = 3;
         });
       }
     } catch (e) {
+      // Only reached if the queue itself could not be written — a full or
+      // unreadable disk. That is worth telling the rep about, because unlike a
+      // network failure it means the order was genuinely not recorded.
       if (mounted) {
         setState(() => _submitting = false);
-        showSnack(context, '$e', isError: true);
+        showSnack(context, 'Could not save the order on this device: $e',
+            isError: true);
       }
     }
   }

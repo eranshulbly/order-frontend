@@ -63,6 +63,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.user?.isSalesperson ?? false) {
         final visit = ref.read(visitProvider);
         if (visit.initializing) return loc == '/splash' ? null : '/splash';
+        // A visit restored from cache is as good as a fetched one — that is the
+        // whole point of caching it, and it keeps a rep on a dead link working
+        // through the visit they are already on.
+        //
+        // When the visit is genuinely unknown (no answer, nothing cached) the
+        // check-in screen is still the right destination: it is the only place
+        // that can resolve the state, and it renders the failure with a retry.
+        // It must never be reached by mistaking a failed fetch for a check-out.
         if (!visit.isCheckedIn) return loc == '/checkin' ? null : '/checkin';
         return loc == '/session' ? null : '/session';
       }
