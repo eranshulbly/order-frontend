@@ -9,9 +9,20 @@
 /// use 10.0.2.2 to reach the host machine — pass
 /// --dart-define=API_BASE_URL=http://10.0.2.2:5002.
 class AppConfig {
+  /// Defaults to **production**, not localhost.
+  ///
+  /// It was the other way round, and the failure mode was silent and expensive:
+  /// forgetting `--dart-define` on a release build produced an APK that looked
+  /// fine, installed fine, and could never reach a server — every rep given it
+  /// would report "the app doesn't work" with nothing in any log to explain it.
+  ///
+  /// Inverted, the worst case is a developer who forgets the define and talks to
+  /// production, which is immediately obvious (real dealers, real orders) and
+  /// caught in seconds. A build that ships to the field is the one that must be
+  /// right by default.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:5002',
+    defaultValue: 'https://warehub.duckdns.org',
   );
 
   /// All backend routes live under this prefix.

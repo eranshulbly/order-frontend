@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Required for the app to reach the WMS API. Debug/profile manifests add
          this automatically, but release builds need it declared here. -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -8,6 +9,11 @@
          when the user grants only approximate access. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+
+    <!-- Background-upload permissions (RECEIVE_BOOT_COMPLETED, FOREGROUND_SERVICE,
+         FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS) were removed along with
+         the WorkManager integration that crashed the app on launch. Do not
+         re-add them without the native code that needs them. -->
 
     <application
         android:label="OrderHub"

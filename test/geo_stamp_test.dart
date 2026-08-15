@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:order_frontend/core/geo_stamp.dart';
+import 'package:order_frontend/core/location.dart';
 
 /// The stamp is what makes a location submission evidence rather than a photo
 /// with claims attached, so these check the pixels actually change: the panel is
@@ -15,7 +16,16 @@ img.Image plainPhoto({int width = 1600, int height = 1200}) {
 }
 
 void main() {
-  const fix = (latitude: 28.6153201, longitude: 77.2091502, accuracyM: 8.4);
+  // A live GPS reading. Proof-of-location capture refuses a cached position, so
+  // this is the only provenance a real stamp is ever built from.
+  const fix = (
+    latitude: 28.6153201,
+    longitude: 77.2091502,
+    accuracyM: 8.4,
+    source: FixSource.gps,
+    age: Duration.zero,
+    isMocked: false,
+  );
   final at = DateTime(2026, 8, 2, 16, 12);
 
   test('the stamp darkens a band at the foot of the photo, nothing above it',

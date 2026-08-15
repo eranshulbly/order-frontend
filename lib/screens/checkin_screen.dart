@@ -4,9 +4,12 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/geo_stamp.dart';
 import '../core/location.dart';
+import '../core/photo.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../state/auth.dart';
+import '../state/outbox.dart';
+import '../state/outbox_drainer.dart';
 import '../state/repositories.dart';
 import '../state/visit.dart';
 import '../widgets/analytics.dart';
@@ -42,8 +45,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     try {
       final shot = await ImagePicker().pickImage(
         source: ImageSource.camera,
-        maxWidth: 1600,
-        imageQuality: 85,
+        maxWidth: 2400,
       );
       if (shot == null) return; // cancelled at the camera
 
@@ -68,17 +70,41 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         dealerName: dealer.name,
       );
 
-      await ref.read(dealersRepoProvider).submitLocationPhoto(
-            dealerId: dealer.dealerId,
-            photoPath: stamped.path,
-            latitude: fix.latitude,
-            longitude: fix.longitude,
-            accuracyM: fix.accuracyM,
-          );
+      // Move it into app-owned storage before queueing. The stamped file sits
+      // beside the picker's temp copy, which Android may reclaim at any point —
+      // fine when the upload was immediate, fatal now that it can wait hours.
+      //
+      // Archive tier: this is evidence an admin will approve as a shop's
+      // permanent coordinates, so it keeps its resolution and colour. The stamp
+      // panel has to stay readable at a glance.
+      final prepared =
+          await preparePhoto(stamped.path, tier: PhotoTier.archive);
+
+      final store = await ref.read(outboxStoreProvider.future);
+      await store.enqueue(
+        kind: OutboxKind.dealerLocationPhoto,
+        userId: ref.read(authProvider).user?.userId,
+        filePath: prepared.file.path,
+        payload: {
+          'dealer_id': dealer.dealerId,
+          'name': dealer.name,
+          'latitude': fix.latitude,
+          'longitude': fix.longitude,
+          'accuracy_m': fix.accuracyM,
+        },
+      );
+      final result = await ref.read(outboxDrainerProvider).drain();
+
       // Reflect the new 'pending' status without a manual refresh.
       ref.invalidate(dealersProvider);
+      ref.invalidate(pendingCountProvider);
       if (mounted) {
-        showSnack(context, 'Location sent for admin approval.');
+        showSnack(
+          context,
+          result.sent > 0
+              ? 'Location sent for admin approval.'
+              : 'Location saved — it will send once you have signal.',
+        );
       }
     } catch (e) {
       if (mounted) showSnack(context, '$e', isError: true);
@@ -136,6 +162,13 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     if (_dealerId == null) return;
     setState(() => _busy = true);
 
+    // Captured before the await: an offline check-in has no server response to
+    // name the dealer from, and the pending list has to say which shop it was.
+    final selectedDealerName = (ref.read(dealersProvider).value ?? const <Dealer>[])
+        .where((d) => d.dealerId == _dealerId)
+        .map((d) => d.name)
+        .firstOrNull;
+
     final Fix fix;
     try {
       fix = await locationService.current();
@@ -150,6 +183,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     try {
       await ref.read(visitProvider.notifier).checkIn(
             dealerId: _dealerId!,
+            dealerName: selectedDealerName,
             latitude: fix.latitude,
             longitude: fix.longitude,
             accuracyM: fix.accuracyM,
@@ -483,10 +517,14 @@ class _AddDealerSheetState extends ConsumerState<_AddDealerSheet> {
     try {
       final shot = await ImagePicker().pickImage(
         source: ImageSource.camera,
-        maxWidth: 1600,
-        imageQuality: 85,
+        maxWidth: 2400,
       );
-      if (shot != null) setState(() => _photoPath = shot.path);
+      if (shot == null) return;
+      // Into app-owned storage immediately: this photo may sit in the queue for
+      // hours, and the picker's own copy lives somewhere Android can reclaim.
+      // Archive tier — a shopfront an admin has to recognise, not a text scan.
+      final prepared = await preparePhoto(shot.path, tier: PhotoTier.archive);
+      if (mounted) setState(() => _photoPath = prepared.file.path);
     } catch (e) {
       if (mounted) showSnack(context, '$e', isError: true);
     }
@@ -514,13 +552,23 @@ class _AddDealerSheetState extends ConsumerState<_AddDealerSheet> {
         }
         return;
       }
-      await ref.read(dealersRepoProvider).proposeDealer(
-            name: name,
-            photoPath: _photoPath!,
-            latitude: fix.latitude,
-            longitude: fix.longitude,
-            accuracyM: fix.accuracyM,
-          );
+      // Queued rather than sent. A rep proposing a dealer is standing outside an
+      // unfamiliar shop — often exactly where signal is worst — and losing the
+      // name and photo to a failed request means going back another day.
+      final store = await ref.read(outboxStoreProvider.future);
+      await store.enqueue(
+        kind: OutboxKind.dealerPropose,
+        userId: ref.read(authProvider).user?.userId,
+        filePath: _photoPath,
+        payload: {
+          'name': name,
+          'latitude': fix.latitude,
+          'longitude': fix.longitude,
+          'accuracy_m': fix.accuracyM,
+        },
+      );
+      await ref.read(outboxDrainerProvider).drain();
+      ref.invalidate(pendingCountProvider);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {

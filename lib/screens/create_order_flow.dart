@@ -7,6 +7,9 @@ import '../core/format.dart';
 import '../core/location.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../state/auth.dart';
+import '../state/outbox.dart';
+import '../state/outbox_drainer.dart';
 import '../state/repositories.dart';
 import '../widgets/common.dart';
 
@@ -39,7 +42,18 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   Timer? _searchDebounce;
   int? _categoryId; // null = all categories
   bool _submitting = false;
-  Order? _created;
+
+  /// Whether the queued order actually reached the server before this screen
+  /// appeared. Drives the wording only — either way the rep is finished.
+  bool _delivered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The radio starts settling now, while the rep is still picking products, so
+    // submit does not spend its first ten seconds waiting for a cold fix.
+    locationService.warmUp();
+  }
 
   int get _cartLines => _cart.length;
   int get _cartUnits => _cart.values.fold(0, (a, b) => a + b);
@@ -420,7 +434,14 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
   // --------------------------------------------------------------------------
   // Step 3 — success
   // --------------------------------------------------------------------------
+  /// Confirms the order was *recorded*, and says plainly whether it has reached
+  /// the office yet.
+  ///
+  /// Both outcomes are a success: the rep's job is done either way and there is
+  /// nothing further for them to do. Saying which one it is matters because a rep
+  /// standing in front of a dealer needs to know what they can promise.
   Widget _successStep() {
+    final delivered = _delivered;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -434,29 +455,32 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
                 color: AppTheme.primary.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.check, color: AppTheme.primary, size: 34),
+              child: Icon(delivered ? Icons.check : Icons.schedule_send,
+                  color: AppTheme.primary, size: 34),
             ),
             const SizedBox(height: 18),
-            const Text('Request received',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            Text(delivered ? 'Request received' : 'Order saved',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text(
-              '${_dealer?.name ?? ''} · ${_created?.displayNumber ?? ''}',
+              _dealer?.name ?? '',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: Color(0xFF4A4D48)),
             ),
-            const SizedBox(height: 12),
-            StatusBadge(_created?.status ?? 'submitted'),
             const SizedBox(height: 20),
             Card(
               color: const Color(0xFFF5F3ED),
-              child: const Padding(
-                padding: EdgeInsets.all(14),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
                 child: Text(
-                  'We’ll confirm quantities and dispatch after review — usually '
-                  'within a business day. Any cut or held line will be shown with '
-                  'a reason.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48)),
+                  delivered
+                      ? 'We’ll confirm quantities and dispatch after review — '
+                          'usually within a business day. Any cut or held line '
+                          'will be shown with a reason.'
+                      : 'No signal right now, so this is saved on your phone and '
+                          'will send by itself as soon as you have a connection. '
+                          'You don’t need to do anything.',
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF4A4D48)),
                 ),
               ),
             ),
@@ -584,30 +608,65 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
       return;
     }
 
+    // Queue first, send second.
+    //
+    // The order is recorded on the device before anything touches the network, so
+    // the rep is never blocked by a link they cannot control and an order taken in
+    // a shop with no signal is not lost when they walk out. The drain below is an
+    // optimisation — when there IS signal it lands in a second or two and the rep
+    // sees it confirmed before they pocket the phone.
     try {
-      final items = [
-        for (final e in _cart.entries) (skuCode: e.key, quantity: e.value),
-      ];
-      final order = await ref.read(ordersRepoProvider).create(
-            dealerId: _dealer!.dealerId,
-            items: items,
-            latitude: fix.latitude,
-            longitude: fix.longitude,
-            accuracyM: fix.accuracyM,
-          );
+      final store = await ref.read(outboxStoreProvider.future);
+      await store.enqueue(
+        kind: OutboxKind.orderCreate,
+        userId: ref.read(authProvider).user?.userId,
+        payload: {
+          'dealer_id': _dealer!.dealerId,
+          // Carried purely so the pending list can name the dealer without
+          // needing the catalog loaded.
+          'dealer_name': _dealer!.name,
+          'latitude': fix.latitude,
+          'longitude': fix.longitude,
+          'location_accuracy_m': fix.accuracyM,
+          // Provenance travels with the coordinates. Without it a cached fix from
+          // another town is indistinguishable from a live one, and a queued order
+          // arriving an hour later is indistinguishable from an instant one.
+          'location_source': fix.source.name,
+          'location_age_s': fix.age.inSeconds,
+          'location_is_mocked': fix.isMocked,
+          // When the rep actually raised this, as opposed to when it reached the
+          // server. This is the order's business date: an order taken at 23:50
+          // offline and synced at 00:15 belongs to the day it was taken, or daily
+          // target tracking quietly mis-attributes it.
+          'captured_at': DateTime.now().toIso8601String(),
+          'items': [
+            for (final e in _cart.entries)
+              {'sku_code': e.key, 'quantity_requested': e.value},
+          ],
+        },
+      );
+
+      // Best-effort: a failure here just means it goes later.
+      final result = await ref.read(outboxDrainerProvider).drain();
+
       ref.invalidate(ordersProvider);
       ref.invalidate(ordersFilteredProvider);
+      ref.invalidate(pendingCountProvider);
       if (mounted) {
         setState(() {
-          _created = order;
           _submitting = false;
+          _delivered = result.sent > 0;
           _step = 3;
         });
       }
     } catch (e) {
+      // Only reached if the queue itself could not be written — a full or
+      // unreadable disk. That is worth telling the rep about, because unlike a
+      // network failure it means the order was genuinely not recorded.
       if (mounted) {
         setState(() => _submitting = false);
-        showSnack(context, '$e', isError: true);
+        showSnack(context, 'Could not save the order on this device: $e',
+            isError: true);
       }
     }
   }

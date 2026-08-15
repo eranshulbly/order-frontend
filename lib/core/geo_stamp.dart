@@ -113,7 +113,12 @@ Uint8List _renderGeoStamp(_StampJob job) {
   img.drawString(photo, job.meta,
       font: small, x: pad, y: y, color: img.ColorRgb8(215, 215, 215));
 
-  return img.encodeJpg(photo, quality: 85);
+  // q75 rather than q85. This is a shopfront, not handwriting: there is no text
+  // to preserve except the stamp panel this function just drew at full contrast
+  // over a flat background, which survives compression far better than pen on
+  // paper. The saving goes straight into the upload a rep makes while standing
+  // outside the shop.
+  return img.encodeJpg(photo, quality: 75);
 }
 
 /// Test seam: builds the job the isolate receives.

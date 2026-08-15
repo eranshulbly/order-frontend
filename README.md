@@ -91,6 +91,7 @@ flutter run -d chrome --dart-define=DEV_LOGIN=admin:admin
 
 ```bash
 flutter build web                 # -> build/web (static, deploy anywhere)
-flutter build apk                 # Android
+flutter build apk                 # Android — defaults to production now;
+                                  # pass --dart-define=API_BASE_URL=... for a local backend
 flutter build ipa                 # iOS (needs Xcode signing)
 ```

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/repositories.dart';
+import '../widgets/outbox_banner.dart';
 import 'create_order_flow.dart';
 
 /// The whole app for a field-sales rep: capture a dealer order, nothing else.
@@ -64,6 +65,9 @@ class SalesHomeScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Anything still to send, and anything that gave up. Renders
+                // nothing when the queue is empty, which is the normal case.
+                const OutboxBanner(),
                 Container(
                   width: 78,
                   height: 78,

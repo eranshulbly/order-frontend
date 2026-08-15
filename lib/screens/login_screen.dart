@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_client.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
 
@@ -39,7 +40,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
       // On success the router redirect moves us into the app automatically.
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      // Separate "wrong password" from "no signal". They look identical to a rep
+      // otherwise, and one of them is worth retyping a password over while the
+      // other is worth walking outside for. Signing in is also the one thing the
+      // offline cache cannot help with — there is nothing to fall back to on a
+      // device nobody has signed into yet.
+      if (mounted) {
+        setState(() {
+          _error = (e is ApiException && e.statusCode == null)
+              ? 'No connection. Move somewhere with signal and try again — your '
+                  'username and password are fine.'
+              : '$e';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
