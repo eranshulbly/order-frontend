@@ -8,10 +8,10 @@ import '../models/models.dart';
 import '../state/auth.dart';
 import '../state/repositories.dart';
 import '../widgets/common.dart';
-import 'create_order_flow.dart';
 import 'edit_order_sheet.dart';
 import 'edit_photo_order_sheet.dart';
 import 'photo_order_flow.dart';
+import 'pick_products_flow.dart';
 
 class OrdersScreen extends ConsumerWidget {
   const OrdersScreen({super.key});
@@ -458,7 +458,12 @@ void openNewOrder(BuildContext context, WidgetRef ref, {Dealer? presetDealer}) {
                 showSnack(context, 'Add a product first', isError: true);
                 return;
               }
-              go(CreateOrderFlow(presetDealer: presetDealer));
+              // Which flow this becomes is decided inside PickProductsFlow, which
+              // can WAIT for the company grant to load. Deciding here with a
+              // `read` handed a Cadila rep the standard flow whenever the
+              // companies call had not finished — which, on the check-in path,
+              // was always.
+              go(PickProductsFlow(presetDealer: presetDealer));
             },
           ),
           const SizedBox(height: 8),

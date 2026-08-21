@@ -84,14 +84,36 @@
       "Bash(docker exec wms_mysql sh -c 'mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" warehouse_management -t -e \" *)",
       "Bash(python3 -m py_compile api/modules/platform/catalog/router_v1.py)",
       "Bash(docker exec wms_mysql sh -c 'mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" warehouse_management -e \" *)",
-      "Bash(grep -v \"^$\")"
+      "Bash(grep -v \"^$\")",
+      "Bash(curl -s -m 5 -o /dev/null -w \"login -> %{http_code}\\\\n\" -X POST http://192.168.0.151:5001/api/v1/auth/login -H 'Content-Type: application/json' -d '{\"username\":\"x\",\"password\":\"y\"}')",
+      "Bash(curl -s -m 5 -o /dev/null -w \"login -> %{http_code}\\\\n\" -X POST http://192.168.0.249:5001/api/v1/auth/login -H 'Content-Type: application/json' -d '{\"username\":\"x\",\"password\":\"y\"}')",
+      "Bash(curl -sI -m 5 http://192.168.0.249:8000/app-release.apk)",
+      "Bash(curl -sI -m 8 http://192.168.0.249:8000/app-release.apk)",
+      "Bash(/usr/libexec/ApplicationFirewall/socketfilterfw --getblockall)",
+      "Bash(cp app-release.apk orderhub-249.apk)",
+      "Bash(shasum -a 1 orderhub-249.apk)",
+      "Bash(tee orderhub-249.apk.sha1)",
+      "Bash(awk '{print $5, $9}')",
+      "Bash(curl -sI -m 8 http://192.168.0.249:8000/orderhub-249.apk)",
+      "Bash(dig +short github.com)",
+      "Bash(nslookup github.com)",
+      "Bash(timeout 15 ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -T git@github.com)",
+      "Bash(timeout 20 ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -T -p 443 git@ssh.github.com)",
+      "Bash(ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -T git@github.com)",
+      "Bash(ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -T -p 443 git@ssh.github.com)",
+      "Bash(git fetch *)",
+      "Bash(echo \"exit=$?\")",
+      "Read(//Users/soumyaagarwal/.ssh/**)",
+      "Bash(chmod 600 ~/.ssh/config)",
+      "Bash(ssh -o ConnectTimeout=10 -T git@github.com)"
     ],
     "additionalDirectories": [
       "C:\\Users\\anshu\\AppData\\Local\\Temp\\claude\\c--Users-anshu-OneDrive-Desktop-Projects-wms-v2-frontend\\18fe81f6-47f7-40f9-8cd5-ca2f757b6c50",
       "/Users/soumyaagarwal/wms-tool/api-server-flask/api/shared",
       "/Users/soumyaagarwal/wms-tool/api-server-flask/api/modules/sales/field_sales",
       "/Users/soumyaagarwal/wms-tool/react-ui/src/views/admin/tabs",
-      "/Users/soumyaagarwal/wms-tool/api-server-flask/api/modules/platform/catalog"
+      "/Users/soumyaagarwal/wms-tool/api-server-flask/api/modules/platform/catalog",
+      "/Users/soumyaagarwal/.ssh"
     ]
   }
 }

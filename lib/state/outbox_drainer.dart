@@ -189,7 +189,11 @@ class OutboxDrainer {
             for (final it in (p['items'] as List))
               (
                 skuCode: it['sku_code'] as String,
-                quantity: it['quantity_requested'] as int
+                quantity: it['quantity_requested'] as int,
+                // Carried through from the queued payload. An order raised before
+                // this field existed simply has no key here, and goes up unpriced
+                // exactly as it did when it was queued.
+                netRate: (it['net_rate'] as num?)?.toDouble(),
               ),
           ],
         );

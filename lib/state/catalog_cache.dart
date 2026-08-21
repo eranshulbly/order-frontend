@@ -52,6 +52,12 @@ class CatalogCache {
               ? null
               : json.encode([for (final u in s.orderUnits) u.toJson()]),
           'price_uom': s.priceUom,
+          // Without these the offline catalog renders products the pricing flow
+          // cannot value — the same failure shape as a missing ladder.
+          'mrp': s.mrp,
+          'rate': s.rate,
+          'gst_rate': s.gstRate,
+          'stock_qty': s.stockQty,
         });
       }
       await batch.commit(noResult: true);
@@ -205,6 +211,10 @@ class CatalogCache {
         isActive: (r['is_active'] as int? ?? 1) == 1,
         orderUnits: _orderUnitsOf(r['order_units']),
         priceUom: r['price_uom'] as String?,
+        mrp: (r['mrp'] as num?)?.toDouble(),
+        rate: (r['rate'] as num?)?.toDouble(),
+        gstRate: (r['gst_rate'] as num?)?.toDouble(),
+        stockQty: (r['stock_qty'] as num?)?.toDouble(),
       );
 
   /// Parses the stored ladder, falling back to "no packs" on anything malformed.

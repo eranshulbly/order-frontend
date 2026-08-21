@@ -648,10 +648,16 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
     // optimisation — when there IS signal it lands in a second or two and the rep
     // sees it confirmed before they pocket the phone.
     try {
+      // `pricedQty`, not the raw pack count: the order goes up in the product's
+      // priced unit. Sending the pack count is the 66x error _Line.pricedQty exists
+      // to prevent.
       final items = [
-        for (final e in _cart.entries) (skuCode: e.key, quantity: e.value),
+        for (final e in _cart.entries)
+          // netRate null: this flow quotes no price. The office bills it, and a
+          // null records that honestly rather than as a zero-value line.
+          (skuCode: e.key, quantity: e.value.pricedQty, netRate: null),
       ];
-      final order = await ref.read(ordersRepoProvider).create(
+      await ref.read(ordersRepoProvider).create(
             dealerId: _dealer!.dealerId,
             items: items,
             latitude: fix.latitude,
@@ -664,7 +670,11 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
       if (mounted) {
         setState(() {
           _submitting = false;
-          _delivered = result.sent > 0;
+          // Sent directly, so reaching here means it landed. This flow is NOT yet
+          // on the outbox — the comment above describes where it is going, not
+          // where it is. Until it is queue-first, a submit with no signal fails
+          // in the catch below instead of waiting for a connection.
+          _delivered = true;
           _step = 3;
         });
       }

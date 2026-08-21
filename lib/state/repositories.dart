@@ -110,7 +110,10 @@ class OrdersRepo {
     /// mocked. Sent so the server can tell a live reading from a cached one —
     /// which it previously could not, on any order ever raised.
     Map<String, dynamic> locationMeta = const {},
-    required List<({String skuCode, int quantity})> items,
+    /// `netRate` is the rate agreed with the dealer, per PRICED unit, from a flow
+    /// that quotes one. Null everywhere else — the standard flow prices nothing,
+    /// and the server records that absence rather than inventing a zero.
+    required List<({String skuCode, int quantity, double? netRate})> items,
   }) =>
       guard(() async {
         final res = await _dio.post<Map<String, dynamic>>(
@@ -132,7 +135,11 @@ class OrdersRepo {
             // know the pack to interpret the number, and one that didn't would be out by 66x.
             'items': [
               for (final it in items)
-                {'sku_code': it.skuCode, 'quantity_requested': it.quantity},
+                {
+                  'sku_code': it.skuCode,
+                  'quantity_requested': it.quantity,
+                  if (it.netRate != null) 'net_rate': it.netRate,
+                },
             ],
           },
         );

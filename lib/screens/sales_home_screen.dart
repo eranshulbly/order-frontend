@@ -5,7 +5,7 @@ import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/repositories.dart';
 import '../widgets/outbox_banner.dart';
-import 'create_order_flow.dart';
+import 'pick_products_flow.dart';
 
 /// The whole app for a field-sales rep: capture a dealer order, nothing else.
 /// Sales users have no order:read / inventory-write permissions server-side, so
@@ -15,7 +15,10 @@ class SalesHomeScreen extends ConsumerWidget {
 
   Future<void> _newOrder(BuildContext context, WidgetRef ref) async {
     final submitted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const CreateOrderFlow()),
+      // Routed, not hardcoded: this entry point bypassed the flow choice
+      // entirely, so a pack-and-price rep arriving here got the standard flow
+      // no matter what their company is set to.
+      MaterialPageRoute(builder: (_) => const PickProductsFlow()),
     );
     if (submitted == true && context.mounted) {
       // Refresh reference data so the next order sees current stock.

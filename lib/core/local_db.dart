@@ -23,7 +23,7 @@ class LocalDb {
   static const _fileName = 'wms_local.db';
 
   /// Bump when [_migrate] gains a step.
-  static const _version = 3;
+  static const _version = 5;
 
   static Future<LocalDb> open({String? path}) async {
     final dir = await getDatabasesPath();
@@ -162,6 +162,36 @@ class LocalDb {
       // Existing rows were written before this column existed and are therefore
       // missing the ladder. Clearing the sync marker forces a full refetch rather
       // than leaving a rep on a catalog that quietly cannot do packs.
+      batch.execute("DELETE FROM sync_state WHERE entity = 'skus'");
+      batch.execute('DELETE FROM skus');
+    }
+
+    if (from < 4) {
+      // Price and stock, added for the Cadila pack-and-price flow. That flow
+      // values every line in the app — margin off cost, discount against MRP —
+      // so without these a cached catalog can render the products but not price
+      // a single one of them.
+      //
+      // Cached for the same reason as the ladder above: the rep prices the order
+      // standing in the shop, which is exactly where the link is worst.
+      batch.execute('ALTER TABLE skus ADD COLUMN mrp REAL');
+      batch.execute('ALTER TABLE skus ADD COLUMN rate REAL');
+      batch.execute('ALTER TABLE skus ADD COLUMN gst_rate REAL');
+      batch.execute('ALTER TABLE skus ADD COLUMN stock_qty REAL');
+      // Same reasoning as step 3: rows written before these columns existed carry
+      // no price, and a silently unpriceable catalog is worse than a refetch.
+      batch.execute("DELETE FROM sync_state WHERE entity = 'skus'");
+      batch.execute('DELETE FROM skus');
+    }
+
+    if (from < 5) {
+      // No schema change — a forced refetch.
+      //
+      // Until now the catalog endpoint never selected product_id, which is the key
+      // it joins the packaging ladder and prices on. Every SKU therefore arrived
+      // with an empty ladder, and got cached that way. The server is fixed, but a
+      // rep already holding that cache would keep seeing one quantity box per
+      // product until the next sync fell due, so the stale rows go now.
       batch.execute("DELETE FROM sync_state WHERE entity = 'skus'");
       batch.execute('DELETE FROM skus');
     }

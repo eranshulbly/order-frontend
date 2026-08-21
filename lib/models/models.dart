@@ -445,11 +445,17 @@ class Company {
   ///                repeats the name back at itself.
   final String catalogLabelMode;
 
+  /// 'standard'     — pick a part and a quantity; the office prices it.
+  /// 'packs_priced' — order in several pack sizes at once and price each line by
+  ///                  margin. A different screen, not a variation of the same one.
+  final String orderFlowMode;
+
   const Company({
     required this.companyId,
     required this.name,
     this.orderCaptureMode = 'itemised',
     this.catalogLabelMode = 'code_first',
+    this.orderFlowMode = 'standard',
   });
 
   bool get capturesByPhoto => orderCaptureMode == 'photo';
@@ -457,11 +463,16 @@ class Company {
   /// Whether the product name is the row's headline rather than its subtitle.
   bool get labelsByName => catalogLabelMode == 'name_first';
 
+  /// Whether reps order in packs and set the rate themselves. Selects the
+  /// pack-and-price flow over the standard one.
+  bool get pricesInApp => orderFlowMode == 'packs_priced';
+
   factory Company.fromJson(Map<String, dynamic> j) => Company(
         companyId: _toInt(j['company_id']),
         name: j['name'] as String,
         orderCaptureMode: j['order_capture_mode'] as String? ?? 'itemised',
         catalogLabelMode: j['catalog_label_mode'] as String? ?? 'code_first',
+        orderFlowMode: j['order_flow_mode'] as String? ?? 'standard',
       );
 }
 
@@ -612,6 +623,20 @@ class Sku {
   /// submitted in. Null when the product has no ladder.
   final String? priceUom;
 
+  /// Maximum retail price, per priced unit. Null where nobody has priced the product —
+  /// every Hero part today — and the pricing flow must say so rather than show a zero.
+  final double? mrp;
+
+  /// What one priced unit costs us, net of any credit note. The basis a margin is
+  /// applied to; it is NOT what the dealer pays, which is [mrp]-relative and set per
+  /// order line by the rep.
+  final double? rate;
+
+  final double? gstRate;
+
+  /// Sellable quantity in the priced unit, summed across batches and bins.
+  final double? stockQty;
+
   const Sku({
     required this.skuCode,
     required this.name,
@@ -621,11 +646,20 @@ class Sku {
     required this.isActive,
     this.orderUnits = const [],
     this.priceUom,
+    this.mrp,
+    this.rate,
+    this.gstRate,
+    this.stockQty,
   });
 
   /// True when the rep must choose a pack — Cadila's products cannot be ordered as
   /// loose pieces, so there is a real decision to make before a quantity means anything.
   bool get hasPackChoice => orderUnits.isNotEmpty;
+
+  /// Whether a line for this product can be valued at all. A product nobody has priced
+  /// can still be ordered — the office prices it later — but the app must not invent a
+  /// number for it.
+  bool get isPriced => rate != null && mrp != null && mrp! > 0;
 
   factory Sku.fromJson(Map<String, dynamic> j) => Sku(
         skuCode: j['sku_code'] as String,
@@ -639,6 +673,10 @@ class Sku {
             OrderUnit.fromJson(u as Map<String, dynamic>),
         ],
         priceUom: j['price_uom'] as String?,
+        mrp: _toDouble(j['mrp']),
+        rate: _toDouble(j['rate']),
+        gstRate: _toDouble(j['gst_rate']),
+        stockQty: _toDouble(j['stock_qty']),
       );
 }
 
