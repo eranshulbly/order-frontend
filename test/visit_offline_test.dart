@@ -9,7 +9,10 @@ import 'package:order_frontend/core/session_cache.dart';
 import 'package:order_frontend/core/token_store.dart';
 import 'package:order_frontend/models/models.dart';
 import 'package:order_frontend/state/auth.dart';
+import 'package:order_frontend/core/local_db.dart';
+import 'package:order_frontend/state/outbox.dart';
 import 'package:order_frontend/state/visit.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// The lockout these tests exist to prevent:
 ///
@@ -22,6 +25,14 @@ import 'package:order_frontend/state/visit.dart';
 /// The rule is that only an answer from the server may change where a rep stands.
 /// Silence falls back to what was last known.
 void main() {
+  // The outbox lives in sqflite, and check-out now queues through it. The FFI
+  // backend runs the same SQLite in-process, so the queue is exercised for real
+  // rather than against a fake that could drift from it.
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
   const visitJson = {
     'visit_id': 55,
     'dealer_id': 7,
@@ -54,9 +65,11 @@ void main() {
   }
 
   /// A container wired to [port] with a signed-in salesperson already restored.
-  Future<ProviderContainer> containerAt(int port, SessionCache cache) async {
+  Future<ProviderContainer> containerAt(int port, SessionCache cache,
+      {LocalDb? db}) async {
     final c = ProviderContainer(overrides: [
       apiRootProvider.overrideWithValue('http://127.0.0.1:$port'),
+      if (db != null) localDbProvider.overrideWith((ref) async => db),
       tokenStoreProvider.overrideWithValue(
         _MemoryTokenStore(TokenPair(accessToken: accessToken(), refreshToken: 'r')),
       ),
@@ -88,6 +101,42 @@ void main() {
     expect(visit.fromCache, isTrue);
     expect(visit.active!.dealerId, 7);
     expect(visit.isKnown, isTrue, reason: 'the cache answered, so the state is known');
+  });
+
+  test('check-out on a dead link queues and releases the rep', () async {
+    // The bug this covers: check-out was the one visit action with no offline
+    // path, so a weak signal surfaced as "Cannot reach the server" and left the
+    // rep checked in — and the router holds them on the dealer session screen
+    // while a visit is active, so they were trapped at that dealer until the
+    // link came back.
+    final cache = _MemorySessionCache();
+    await cache.writeUser(CurrentUser.fromJson(Map.of(salespersonJson)));
+    await cache.writeVisit(1, DealerVisit.fromJson(Map.of(visitJson)));
+
+    final dead = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final deadPort = dead.port;
+    await dead.close(force: true);
+
+    final db = await LocalDb.open(path: inMemoryDatabasePath);
+    addTearDown(db.close);
+    final container = await containerAt(deadPort, cache, db: db);
+    addTearDown(container.dispose);
+    await container.read(visitProvider.notifier).whenRestored;
+    expect(container.read(visitProvider).isCheckedIn, isTrue);
+
+    await container.read(visitProvider.notifier).checkOut(
+          latitude: 28.6,
+          longitude: 77.2,
+          accuracyM: 8,
+        );
+
+    expect(container.read(visitProvider).isCheckedIn, isFalse,
+        reason: 'the rep must be released even though the server was unreachable');
+
+    final store = await container.read(outboxStoreProvider.future);
+    final queued = await store.pending(1);
+    expect(queued.map((i) => i.kind), contains(OutboxKind.visitCheckOut),
+        reason: 'the check-out has to be queued, not dropped');
   });
 
   test('an unreachable server with nothing cached reports unknown, not checked out',

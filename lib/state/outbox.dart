@@ -26,6 +26,7 @@ enum OutboxKind {
   orderPhoto('order.photo'),
   orderUpdate('order.update'),
   visitCheckIn('visit.check_in'),
+  visitCheckOut('visit.check_out'),
   visitNotes('visit.notes'),
   dealerPropose('dealer.propose'),
   dealerLocationPhoto('dealer.location_photo');
@@ -88,6 +89,7 @@ class OutboxItem {
         OutboxKind.orderPhoto => 'Paper order for ${payload['dealer_name'] ?? 'dealer'}',
         OutboxKind.orderUpdate => 'Change to order ${payload['order_id']}',
         OutboxKind.visitCheckIn => 'Check-in at ${payload['dealer_name'] ?? 'dealer'}',
+        OutboxKind.visitCheckOut => 'Check-out from ${payload['dealer_name'] ?? 'dealer'}',
         OutboxKind.visitNotes => 'Visit note',
         OutboxKind.dealerPropose => 'New dealer: ${payload['name']}',
         OutboxKind.dealerLocationPhoto => 'Shop location photo',

@@ -7,8 +7,6 @@ import '../core/format.dart';
 import '../core/location.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
-import '../state/auth.dart';
-import '../state/outbox.dart';
 import '../state/outbox_drainer.dart';
 import '../state/repositories.dart';
 import '../widgets/common.dart';

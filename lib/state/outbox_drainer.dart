@@ -253,6 +253,13 @@ class OutboxDrainer {
           accuracyM: (p['location_accuracy_m'] as num?)?.toDouble(),
         );
 
+      case OutboxKind.visitCheckOut:
+        await visits.checkOut(
+          latitude: (p['latitude'] as num).toDouble(),
+          longitude: (p['longitude'] as num).toDouble(),
+          accuracyM: (p['location_accuracy_m'] as num?)?.toDouble(),
+        );
+
       case OutboxKind.visitNotes:
         await visits.saveNotes(p['visit_id'] as int, p['notes'] as String? ?? '');
 
