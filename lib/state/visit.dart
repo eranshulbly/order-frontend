@@ -298,7 +298,46 @@ class VisitNotifier extends Notifier<VisitState> {
     } catch (_) {
       // The queue survives; nothing here is worth failing a check-out over.
     }
-    await _repo.checkOut(latitude: latitude, longitude: longitude, accuracyM: accuracyM);
+    try {
+      await _repo.checkOut(
+          latitude: latitude, longitude: longitude, accuracyM: accuracyM);
+      state = const VisitState();
+      await _cacheVisit(null);
+      return;
+    } on ApiException catch (e) {
+      // A refusal is a real answer — no visit open, or not this rep's — and
+      // queueing it would only defer the same rejection. A *network* failure is
+      // not an answer at all.
+      if (e.statusCode != null) rethrow;
+    }
+
+    // Queued, exactly as check-in and notes are.
+    //
+    // This was the one visit action with no offline path: it called the repo
+    // unguarded, so a weak signal surfaced as "Cannot reach the server" and the
+    // rep stayed checked in. The router holds them on the dealer session screen
+    // while a visit is active, so a failed check-out did not merely fail — it
+    // trapped them at that dealer, unable to move to the next one, for as long
+    // as the link stayed down. Which is precisely the situation the outbox
+    // exists for, and precisely where a rep is standing when it happens.
+    //
+    // The server resolves the open visit from the token rather than an id in the
+    // body, so a check-out queued behind its own check-in still applies to the
+    // right visit once both land, in insertion order.
+    final store = await ref.read(outboxStoreProvider.future);
+    await store.enqueue(
+      kind: OutboxKind.visitCheckOut,
+      userId: ref.read(authProvider).user?.userId,
+      payload: {
+        'dealer_name': state.active?.dealerName,
+        'latitude': latitude,
+        'longitude': longitude,
+        'location_accuracy_m': accuracyM,
+      },
+    );
+
+    // Optimistic: the rep is out of the shop and must be able to walk to the
+    // next one. The queue carries the truth to the server when the link returns.
     state = const VisitState();
     await _cacheVisit(null);
   }

@@ -7,8 +7,6 @@ import '../core/format.dart';
 import '../core/location.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
-import '../state/auth.dart';
-import '../state/outbox.dart';
 import '../state/outbox_drainer.dart';
 import '../state/repositories.dart';
 import '../widgets/common.dart';
@@ -616,6 +614,7 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
     // optimisation — when there IS signal it lands in a second or two and the rep
     // sees it confirmed before they pocket the phone.
     try {
+<<<<<<< Updated upstream
       final store = await ref.read(outboxStoreProvider.future);
       await store.enqueue(
         kind: OutboxKind.orderCreate,
@@ -649,13 +648,31 @@ class _CreateOrderFlowState extends ConsumerState<CreateOrderFlow> {
       // Best-effort: a failure here just means it goes later.
       final result = await ref.read(outboxDrainerProvider).drain();
 
+=======
+      final items = [
+        // `pricedQty`, not the raw cart quantity: a line is submitted in the
+        // product's priced unit, and a cart entry counts whichever pack the rep
+        // chose.
+        for (final e in _cart.entries)
+          (skuCode: e.key, quantity: e.value.pricedQty),
+      ];
+      await ref.read(ordersRepoProvider).create(
+            dealerId: _dealer!.dealerId,
+            items: items,
+            latitude: fix.latitude,
+            longitude: fix.longitude,
+            accuracyM: fix.accuracyM,
+          );
+>>>>>>> Stashed changes
       ref.invalidate(ordersProvider);
       ref.invalidate(ordersFilteredProvider);
       ref.invalidate(pendingCountProvider);
       if (mounted) {
         setState(() {
           _submitting = false;
-          _delivered = result.sent > 0;
+          // The create above returned an order, so it reached the server; the
+          // queued path throws instead of returning and is handled below.
+          _delivered = true;
           _step = 3;
         });
       }
