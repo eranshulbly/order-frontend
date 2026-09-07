@@ -5,7 +5,7 @@ import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/repositories.dart';
 import '../widgets/outbox_banner.dart';
-import 'pick_products_flow.dart';
+import 'cadila_order_flow.dart';
 
 /// The whole app for a field-sales rep: capture a dealer order, nothing else.
 /// Sales users have no order:read / inventory-write permissions server-side, so
@@ -18,7 +18,7 @@ class SalesHomeScreen extends ConsumerWidget {
       // Routed, not hardcoded: this entry point bypassed the flow choice
       // entirely, so a pack-and-price rep arriving here got the standard flow
       // no matter what their company is set to.
-      MaterialPageRoute(builder: (_) => const PickProductsFlow()),
+      MaterialPageRoute(builder: (_) => const CadilaOrderFlow()),
     );
     if (submitted == true && context.mounted) {
       // Refresh reference data so the next order sees current stock.

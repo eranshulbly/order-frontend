@@ -46,19 +46,11 @@ class _FakeVisitsRepo extends VisitsRepo {
   }
 }
 
+/// This dealer's month invoiced total — the whole of the Overview payload.
 final _analytics = DealerAnalytics(
   month: 'August 2026',
-  target: 150000,
+  sales: 124500,
   dataThrough: DateTime.now().subtract(const Duration(days: 10)),
-  categories: const [
-    CategoryStats(category: 'Parts', sales: 84200, target: 275111, pct: 30.6),
-    CategoryStats(category: 'Pro Parts', sales: 0, target: 44111, pct: 0),
-  ],
-  categorySales: const [
-    CategorySale(category: 'Parts', thisMonth: 84200, last6m: 400000, target: 275111),
-    CategorySale(category: 'Oils', thisMonth: 28000, last6m: 150000, target: 3600),
-    CategorySale(category: 'Batteries', thisMonth: 9800, last6m: 40000),
-  ],
 );
 
 final _earlierNote = VisitNote(
@@ -67,16 +59,6 @@ final _earlierNote = VisitNote(
   notes: 'Asked for 15 days credit on pro parts.',
   visitedAt: DateTime(2026, 7, 24),
   author: 'ramesh',
-);
-
-/// What an invoices-mode company sends back: this dealer's month total, and no
-/// targets or categories to break it down by.
-final _invoicedOnly = DealerAnalytics(
-  month: 'August 2026',
-  target: 0,
-  sales: 124500,
-  hasTargets: false,
-  dataThrough: DateTime.now().subtract(const Duration(days: 10)),
 );
 
 /// The dealer book is cache-backed now, so it is a notifier rather than a plain
@@ -115,50 +97,23 @@ Future<_FakeVisitsRepo> pumpSession(
 }
 
 void main() {
-  testWidgets('overview lists every category with its month sales', (tester) async {
+  testWidgets('overview shows the dealer month invoiced total', (tester) async {
     await pumpSession(tester);
 
     expect(find.text('Aakash Auto Service'), findsOneWidget);
     expect(find.textContaining('Checked in'), findsOneWidget);
-
-    // Categories are the whole pane — no whole-dealer summary tile above them.
-    expect(find.text('Dealer target'), findsNothing);
-    expect(find.text('Sales'), findsNothing);
-
-    // Each row carries its OWN money target.
-    expect(find.text('Target ₹2,75,111'), findsOneWidget);
-    expect(find.text('Target ₹44,111'), findsOneWidget);
-    expect(find.text('Target ₹3,600'), findsOneWidget);
-
-    // Targeted parts categories first, then the sales-only ones.
-    for (final c in ['Parts', 'Pro Parts', 'Oils', 'Batteries']) {
-      expect(find.text(c), findsOneWidget, reason: '$c row missing');
-    }
-    expect(find.text('₹84,200'), findsWidgets);
-
-    // Import lag is stated wherever month figures are shown.
-    expect(find.textContaining('days behind'), findsOneWidget);
-  });
-
-  testWidgets('a company with no targets shows the total, not a category sheet',
-      (tester) async {
-    await pumpSession(tester, analytics: _invoicedOnly, notes: [_earlierNote]);
 
     // The month's invoiced total is the whole pane.
     expect(find.text('THIS MONTH'), findsOneWidget);
     expect(find.text('₹1,24,500'), findsOneWidget);
     expect(find.text('invoiced to this dealer'), findsOneWidget);
 
-    // Nothing target- or category-shaped survives: no category heading, no
-    // per-category rows, and nothing naming a target the company never set.
+    // Nothing target- or category-shaped exists any more.
     expect(find.text('By category'), findsNothing);
     expect(find.textContaining('Target'), findsNothing);
-    for (final c in ['Parts', 'Pro Parts', 'Oils', 'Batteries']) {
-      expect(find.text(c), findsNothing, reason: '$c should not be listed');
-    }
 
-    // The visit log is not analytics, and stays.
-    expect(find.text('LAST VISIT'), findsOneWidget);
+    // Import lag is stated wherever the month figure is shown.
+    expect(find.textContaining('days behind'), findsOneWidget);
   });
 
   testWidgets('overview surfaces the last visit note', (tester) async {

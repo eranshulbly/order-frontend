@@ -92,245 +92,46 @@ class CurrentUser {
   bool get isSalesperson => can('order:read') && !can('order:read_all');
 }
 
-/// This month's target achievement — the signed-in sales exec, or a dealer.
-/// [pct] is null when there is no target to measure against.
+/// This month's invoiced total for the signed-in sales exec.
 class SalesSummary {
   final String? month;
   final double sales;
-  final double target;
-  final double? pct;
 
-  /// Latest sale date loaded at the backend. Sales are imported in batches, so
-  /// this normally trails today — surfaced so a rep knows how current the
-  /// figures are rather than assuming they include today.
+  /// Latest invoice date loaded at the backend. Invoices arrive by upload, so
+  /// this normally trails today — surfaced so a rep knows how current the figure
+  /// is rather than assuming it includes today.
   final DateTime? dataThrough;
-
-  /// Whether this company sets targets at all. False on an invoices-mode company:
-  /// [sales] is the month's invoiced total and there is genuinely nothing to
-  /// measure it against — which is not the same as a target that exists but is
-  /// unset, and must not be drawn as 0% achieved.
-  final bool hasTargets;
 
   const SalesSummary({
     this.month,
     required this.sales,
-    required this.target,
-    this.pct,
     this.dataThrough,
-    this.hasTargets = true,
   });
 
   factory SalesSummary.fromJson(Map<String, dynamic> j) => SalesSummary(
         month: j['month'] as String?,
         sales: _toDouble(j['sales']) ?? 0,
-        target: _toDouble(j['target']) ?? 0,
-        pct: _toDouble(j['pct']),
         dataThrough: DateTime.tryParse((j['data_through'] ?? '') as String),
-        hasTargets: j['has_targets'] as bool? ?? true,
       );
 }
 
-/// A suggested part for a dealer visit. Progress shown is the dealer's own
-/// part-group quantity target (group_*), which is what makes a part eligible —
-/// a part surfaces only when this dealer is behind that group's target.
-/// [dealerQty]/[groupLast6m] apply to "grow" (dealer already buys it);
-/// [peerDealers]/[peerQty] apply to "new opportunity" (peers buy it, they don't).
-class PartSuggestion {
-  final String itemCode;
-  final String? description;
-  final String? partGroup;
-  final String? scheme; // commercial scheme; 'PG' = targeted at part-group level
-  final double groupSold; // dealer's qty in this part-group this month
-  final double groupTarget; // dealer's target_qty for this group
-  final double groupGap; // target − sold (how far behind)
-  final double? groupPct; // group progress %
-  final double groupLast6m; // dealer's qty in this group over the prior 6 months
-  final double? dealerQty; // grow: units of this part the dealer buys this month
-  final double dealerLast6m; // this part's qty for the dealer over the prior 6 months
-  final int? peerDealers; // new: peer dealers buying this part
-  final double? peerQty; // new: peers' total qty of this part
-  /// New: what comparable dealers SPENT on this product over the 6-month window.
-  /// This is what ranks the opportunity list — the product master carries no
-  /// price, so cost can only come from the sales feed.
-  final double? peerAmount;
-
-  const PartSuggestion({
-    required this.itemCode,
-    this.description,
-    this.partGroup,
-    this.scheme,
-    required this.groupSold,
-    required this.groupTarget,
-    required this.groupGap,
-    this.groupPct,
-    this.groupLast6m = 0,
-    this.dealerQty,
-    this.dealerLast6m = 0,
-    this.peerDealers,
-    this.peerQty,
-    this.peerAmount,
-  });
-
-  factory PartSuggestion.fromJson(Map<String, dynamic> j) => PartSuggestion(
-        itemCode: j['item_code'].toString(),
-        description: j['description'] as String?,
-        partGroup: j['part_group'] as String?,
-        scheme: j['scheme'] as String?,
-        groupSold: _toDouble(j['group_sold']) ?? 0,
-        groupTarget: _toDouble(j['group_target']) ?? 0,
-        groupGap: _toDouble(j['group_gap']) ?? 0,
-        groupPct: _toDouble(j['group_pct']),
-        groupLast6m: _toDouble(j['group_last6m']) ?? 0,
-        dealerQty: _toDouble(j['dealer_qty']),
-        dealerLast6m: _toDouble(j['dealer_last6m']) ?? 0,
-        peerDealers: j['peer_dealers'] == null ? null : _toInt(j['peer_dealers']),
-        peerQty: _toDouble(j['peer_qty']),
-        peerAmount: _toDouble(j['peer_amount']),
-      );
-}
-
-/// One parts category's month achievement (Parts or Pro Parts) for a dealer: its
-/// own sales against its OWN money target (the dealer_money_target row naming
-/// that category), plus the target sheet and peer-spend opportunities drawn from
-/// that category. [target] is 0 when the dealer carries no target for it.
-class CategoryStats {
-  final String category;
-  final int? categoryId;
-  final double sales;
-  final double target;
-  final double? pct;
-  final List<PartSuggestion> grow;
-  final List<PartSuggestion> newOpportunity;
-
-  const CategoryStats({
-    required this.category,
-    this.categoryId,
-    required this.sales,
-    required this.target,
-    this.pct,
-    this.grow = const [],
-    this.newOpportunity = const [],
-  });
-
-  /// An [AchievementCard]-ready summary for this category — its sales vs the
-  /// dealer target, captioned with the month and data-through the parent carries.
-  SalesSummary summaryFor({String? month, DateTime? dataThrough}) => SalesSummary(
-        month: month,
-        sales: sales,
-        target: target,
-        pct: pct,
-        dataThrough: dataThrough,
-      );
-
-  factory CategoryStats.fromJson(Map<String, dynamic> j) => CategoryStats(
-        category: (j['category'] ?? '').toString(),
-        categoryId: j['category_id'] == null ? null : _toInt(j['category_id']),
-        sales: _toDouble(j['sales']) ?? 0,
-        target: _toDouble(j['target']) ?? 0,
-        pct: _toDouble(j['pct']),
-        grow: (j['grow'] as List? ?? const [])
-            .map((e) => PartSuggestion.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        newOpportunity: (j['new_opportunity'] as List? ?? const [])
-            .map((e) => PartSuggestion.fromJson(e as Map<String, dynamic>))
-            .toList(),
-      );
-}
-
-/// One category's sales in the Sales-tab distribution: this month and the prior
-/// six months. Covers every category (Parts, Pro Parts, Oil, …) — a plain sales
-/// figure, no target.
-class CategorySale {
-  final String category;
-  final int? categoryId;
-  final double thisMonth;
-  final double last6m;
-
-  /// This category's own money target for the month, from the
-  /// dealer_money_target row that names it. 0 when the dealer carries no target
-  /// for the category — which is not the same as a target of zero.
-  final double target;
-  final double? pct;
-
-  const CategorySale({
-    required this.category,
-    this.categoryId,
-    required this.thisMonth,
-    required this.last6m,
-    this.target = 0,
-    this.pct,
-  });
-
-  factory CategorySale.fromJson(Map<String, dynamic> j) => CategorySale(
-        category: (j['category'] ?? '').toString(),
-        categoryId: j['category_id'] == null ? null : _toInt(j['category_id']),
-        thisMonth: _toDouble(j['this_month']) ?? 0,
-        last6m: _toDouble(j['last6m']) ?? 0,
-        target: _toDouble(j['target']) ?? 0,
-        pct: _toDouble(j['pct']),
-      );
-}
-
-/// A dealer's month stats, split by parts category, for the dealer session.
-/// [categories] holds the targeted parts categories (Parts, Pro Parts) shown on
-/// the Stats tab; [categorySales] is every category's sales for the Sales-tab
-/// distribution.
+/// A dealer's month stats for the dealer session: the total invoiced to this
+/// dealer this month.
 class DealerAnalytics {
   final String? month;
-  final double target;
   final DateTime? dataThrough;
-  final List<CategoryStats> categories;
-  final List<CategorySale> categorySales;
-
-  /// This dealer's month total. Only carried by an invoices-mode company, where
-  /// it is the whole payload; the targets path splits its sales across
-  /// [categories] instead and leaves this null.
-  final double? sales;
-
-  /// False on an invoices-mode company: no targets and no category breakdown, so
-  /// the session shows the total alone rather than an empty target sheet.
-  final bool hasTargets;
+  final double sales;
 
   const DealerAnalytics({
     this.month,
-    required this.target,
     this.dataThrough,
-    this.categories = const [],
-    this.categorySales = const [],
-    this.sales,
-    this.hasTargets = true,
+    required this.sales,
   });
-
-  /// A synthesized "Sales" entry first (Parts + Pro Parts combined, vs the whole
-  /// dealer target), then each parts category on its own — the options behind the
-  /// Stats selector. The categories don't overlap, so sales add up and suggestions
-  /// concatenate. Collapses to just the categories when fewer than two exist.
-  List<CategoryStats> get statsCategories {
-    if (categories.length < 2) return categories;
-    final sales = categories.fold<double>(0, (a, c) => a + c.sales);
-    final combined = CategoryStats(
-      category: 'Sales',
-      sales: sales,
-      target: target,
-      pct: target > 0 ? sales / target * 100 : null,
-      grow: [for (final c in categories) ...c.grow],
-      newOpportunity: [for (final c in categories) ...c.newOpportunity],
-    );
-    return [combined, ...categories];
-  }
 
   factory DealerAnalytics.fromJson(Map<String, dynamic> j) => DealerAnalytics(
         month: j['month'] as String?,
-        target: _toDouble(j['target']) ?? 0,
         dataThrough: DateTime.tryParse((j['data_through'] ?? '') as String),
-        categories: (j['categories'] as List? ?? const [])
-            .map((e) => CategoryStats.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        categorySales: (j['category_sales'] as List? ?? const [])
-            .map((e) => CategorySale.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        sales: _toDouble(j['sales']),
-        hasTargets: j['has_targets'] as bool? ?? true,
+        sales: _toDouble(j['sales']) ?? 0,
       );
 }
 
@@ -428,51 +229,19 @@ class VisitNote {
       );
 }
 
-/// A company the signed-in user is allowed to see. Orders are scoped to these;
-/// a user with `company:all` gets every row instead.
+/// A company the signed-in user is allowed to see. Orders are scoped to these.
 class Company {
   final int companyId;
   final String name;
-  /// 'photo'    — reps photograph a paper order.
-  /// 'itemised' — reps pick dealer and products in the app.
-  final String orderCaptureMode;
-
-  /// 'code_first' — the order picker leads with the part number, which is what a
-  ///                Hero rep reads off a shelf label and searches by.
-  /// 'name_first' — it leads with the product name. For a catalogue whose codes
-  ///                are slugs built from the name ('CADI-ALERTRIZ-5MG-TAB-30X10T'),
-  ///                leading with the code puts the noisiest string first and
-  ///                repeats the name back at itself.
-  final String catalogLabelMode;
-
-  /// 'standard'     — pick a part and a quantity; the office prices it.
-  /// 'packs_priced' — order in several pack sizes at once and price each line by
-  ///                  margin. A different screen, not a variation of the same one.
-  final String orderFlowMode;
 
   const Company({
     required this.companyId,
     required this.name,
-    this.orderCaptureMode = 'itemised',
-    this.catalogLabelMode = 'code_first',
-    this.orderFlowMode = 'standard',
   });
-
-  bool get capturesByPhoto => orderCaptureMode == 'photo';
-
-  /// Whether the product name is the row's headline rather than its subtitle.
-  bool get labelsByName => catalogLabelMode == 'name_first';
-
-  /// Whether reps order in packs and set the rate themselves. Selects the
-  /// pack-and-price flow over the standard one.
-  bool get pricesInApp => orderFlowMode == 'packs_priced';
 
   factory Company.fromJson(Map<String, dynamic> j) => Company(
         companyId: _toInt(j['company_id']),
         name: j['name'] as String,
-        orderCaptureMode: j['order_capture_mode'] as String? ?? 'itemised',
-        catalogLabelMode: j['catalog_label_mode'] as String? ?? 'code_first',
-        orderFlowMode: j['order_flow_mode'] as String? ?? 'standard',
       );
 }
 
@@ -572,10 +341,9 @@ class Dealer {
 
 /// One rung of a product's packaging ladder that may be ordered in — a box, a case.
 ///
-/// Which units these are is decided per PRODUCT by the server, not by the app knowing
-/// who the supplier is: Cadila's tablets come back with BOX and CASE and no piece-level
-/// rung, a Hero part comes back with none at all. The app renders what it is given, so a
-/// new supplier with a different ladder needs no app release.
+/// Which units these are is decided per PRODUCT by the server: a tablet comes back with
+/// BOX and CASE and no piece-level rung, a product with no packaging comes back with none
+/// at all. The app renders what it is given, so a new ladder needs no app release.
 class OrderUnit {
   final String code; // 'BOX' | 'CASE' | …
   final String? label; // '30X10T' — the supplier's own pack wording, when it has one
@@ -615,16 +383,16 @@ class Sku {
   final double? price;
   final bool isActive;
 
-  /// Empty for a product with no packaging ladder, which is every Hero part. The picker
-  /// reads that as "one implicit unit" and behaves exactly as it always has.
+  /// Empty for a product with no packaging ladder. The picker reads that as "one
+  /// implicit unit".
   final List<OrderUnit> orderUnits;
 
   /// The unit the price is quoted per ('strip'), which is also the unit the order is
   /// submitted in. Null when the product has no ladder.
   final String? priceUom;
 
-  /// Maximum retail price, per priced unit. Null where nobody has priced the product —
-  /// every Hero part today — and the pricing flow must say so rather than show a zero.
+  /// Maximum retail price, per priced unit. Null where nobody has priced the product, and
+  /// the pricing flow must say so rather than show a zero.
   final double? mrp;
 
   /// What one priced unit costs us, net of any credit note. The basis a margin is

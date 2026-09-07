@@ -219,9 +219,9 @@ class CatalogCache {
 
   /// Parses the stored ladder, falling back to "no packs" on anything malformed.
   ///
-  /// An empty ladder is a legitimate state — every Hero part has one — so a bad
-  /// row degrades to a product ordered in pieces rather than throwing and taking
-  /// the whole catalog read with it.
+  /// An empty ladder is a legitimate state — a product with no packs has one —
+  /// so a bad row degrades to a product ordered in pieces rather than throwing
+  /// and taking the whole catalog read with it.
   static List<OrderUnit> _orderUnitsOf(Object? raw) {
     if (raw == null) return const [];
     try {

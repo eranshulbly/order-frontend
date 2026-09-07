@@ -253,9 +253,8 @@ class CatalogRepo {
   CatalogRepo(this._dio);
   final Dio _dio;
 
-  /// [workingSet] limits the result to parts a rep actually deals with (sold in
-  /// the last 6 months, or in this month's target groups) — ~1.8k rows the app
-  /// can hold and search locally. [q] searches the whole catalog server-side,
+  /// [workingSet] limits the result to products a rep actually deals with — ~1.8k
+  /// rows the app can hold and search locally. [q] searches the whole catalog server-side,
   /// for the long tail outside that set. The endpoint defaults to 100 rows, so
   /// [limit] must be passed explicitly for anything larger.
   /// Fetches the working set, or reports that it has not changed.
@@ -264,9 +263,8 @@ class CatalogRepo {
   /// nothing has moved it answers 304 with no body — a couple of hundred bytes
   /// instead of ~480KB — and `skus` comes back null, meaning "keep what you have".
   ///
-  /// This is the largest single saving available on a field link: the set only
-  /// really turns over when the month's target groups change, but the app was
-  /// re-downloading it on every launch.
+  /// This is the largest single saving available on a field link: the set turns
+  /// over slowly, but the app was re-downloading it on every launch.
   Future<({List<Sku>? skus, String? etag})> syncWorkingSet({
     String? etag,
     int limit = 5000,
@@ -559,11 +557,11 @@ class AnalyticsRepo {
   AnalyticsRepo(this._dio);
   final Dio _dio;
 
-  /// This month's target achievement for the signed-in sales executive.
+  /// This month's invoiced total for the signed-in sales executive.
   Future<SalesSummary> mySummary() async =>
       SalesSummary.fromJson(await mySummaryJson() as Map<String, dynamic>);
 
-  /// A dealer's month stats plus part suggestions.
+  /// A dealer's month invoiced total.
   Future<DealerAnalytics> dealer(int dealerId) async =>
       DealerAnalytics.fromJson(await dealerJson(dealerId) as Map<String, dynamic>);
 
@@ -586,7 +584,7 @@ class AnalyticsRepo {
 
 final analyticsRepoProvider = Provider((ref) => AnalyticsRepo(ref.watch(apiClientProvider)));
 
-/// The signed-in exec's month target achievement (check-in home).
+/// The signed-in exec's month invoiced total (check-in home).
 ///
 /// Cached: this is the first thing on the check-in screen, and a rep who cannot
 /// see their own numbers because the shop has no signal is being told nothing
@@ -743,18 +741,6 @@ final stockProvider =
 
 final companiesProvider =
     FutureProvider<List<Company>>((ref) => ref.watch(companiesRepoProvider).list());
-
-/// The company whose conventions the UI follows, or null when there isn't one.
-///
-/// A field rep is granted exactly one company, so that grant is the answer.
-/// Anyone holding several (or `company:all`) has no single answer — an admin
-/// looking at every company at once shouldn't have the screen silently adopt
-/// one of their conventions — so those callers get null and the defaults stand.
-/// Mirrors `_caller_company` on the backend, deliberately.
-final actingCompanyProvider = Provider<Company?>((ref) {
-  final companies = ref.watch(companiesProvider).value ?? const <Company>[];
-  return companies.length == 1 ? companies.first : null;
-});
 
 /// Orders raised **today** for a single dealer — used by the dealer check-in
 /// session. The backend already scopes a salesperson to their own orders +

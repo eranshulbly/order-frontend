@@ -257,7 +257,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // This month's target achievement for the signed-in exec.
+                // This month's invoiced total for the signed-in exec.
                 ref.watch(mySummaryProvider).maybeWhen(
                       data: (s) => Padding(
                         padding: const EdgeInsets.only(bottom: 16),

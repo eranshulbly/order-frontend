@@ -11,7 +11,6 @@ import '../state/repositories.dart';
 import '../state/visit.dart';
 import '../widgets/common.dart';
 import '../widgets/paper.dart';
-import 'category_detail_screen.dart';
 import 'orders_screen.dart';
 
 /// What a salesperson sees while checked in at a dealer.
@@ -195,10 +194,7 @@ class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen>
 
   // ── Overview ──────────────────────────────────────────────────────────────
 
-  /// Every category this dealer buys or carries a target for, measured against
-  /// that category's own money target. Categories are the whole of this pane —
-  /// the dealer's overall target is just their sum, so a card restating it would
-  /// only repeat what the rows already say.
+  /// What this dealer has been invoiced this month, plus the last-visit note.
   Widget _overview(int dealerId, String dealerName, Dealer? dealer) {
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(dealerAnalyticsProvider(dealerId)),
@@ -224,7 +220,6 @@ class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen>
               ],
             ),
             data: (a) {
-              final lines = _categoryLines(a);
               return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 20),
@@ -235,37 +230,8 @@ class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // A company that sets no targets has no category sheet to
-                        // show — only what this dealer has been invoiced this
-                        // month, with nothing beneath it to drill into.
-                        if (!a.hasTargets) ...[
-                          SectionHead('This month', caption: a.month),
-                          _DealerTotal(a.sales ?? 0),
-                        ] else ...[
-                          SectionHead('By category', caption: a.month),
-                          if (lines.isEmpty)
-                            const Card(
-                                child: EmptyState('No sales recorded for this dealer.'))
-                          else
-                            PaperList(
-                              children: [
-                                for (final l in lines)
-                                  _CategoryRow(
-                                    line: l,
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => CategoryDetailScreen(
-                                          line: l,
-                                          dealer: dealer,
-                                          dealerName: dealerName,
-                                          month: a.month,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                        ],
+                        SectionHead('This month', caption: a.month),
+                        _DealerTotal(a.sales),
                         const SizedBox(height: 22),
                         ..._lastVisitNote(dealerId),
                       ],
@@ -276,34 +242,6 @@ class _DealerSessionScreenState extends ConsumerState<DealerSessionScreen>
             },
           ),
     );
-  }
-
-  /// One row per category the dealer buys. The two categories the API computes
-  /// targets and suggestions for (Parts, Pro Parts) come first and carry their
-  /// real [CategoryStats]; the rest come from the same payload's category
-  /// distribution, biggest first, with sales only.
-  List<CategoryLine> _categoryLines(DealerAnalytics a) {
-    final lines = [
-      for (final c in a.categories)
-        CategoryLine(
-          category: c.category,
-          categoryId: c.categoryId,
-          sales: c.sales,
-          target: c.target,
-          stats: c,
-        ),
-    ];
-    final seen = {for (final c in a.categories) c.category};
-    for (final s in a.categorySales) {
-      if (seen.contains(s.category)) continue;
-      lines.add(CategoryLine(
-        category: s.category,
-        categoryId: s.categoryId,
-        sales: s.thisMonth,
-        target: s.target,
-      ));
-    }
-    return lines;
   }
 
   // ── Orders ────────────────────────────────────────────────────────────────
@@ -625,70 +563,6 @@ class _DealerTotal extends StatelessWidget {
           ),
         ),
       );
-}
-
-/// One category's standing for the month: sales, target and the achievement bar.
-/// Tapping opens [CategoryDetailScreen].
-class _CategoryRow extends StatelessWidget {
-  const _CategoryRow({required this.line, required this.onTap});
-  final CategoryLine line;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final pct = line.pct;
-    return PaperRow(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Text(line.category,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500)),
-              ),
-              const SizedBox(width: 10),
-              Text(Fmt.rupees(line.sales), style: AppTheme.mono(size: 14.5)),
-              const RowChevron(),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Text('Target ${Fmt.rupees(line.target)}',
-                    style: AppTheme.mono(size: 11.5, color: AppTheme.muted)),
-              ),
-              if (pct != null)
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                      text: '${_trim(pct)}%',
-                      style: AppTheme.mono(size: 11.5, color: AppTheme.pctColor(pct)),
-                    ),
-                    const TextSpan(
-                      text: ' achieved',
-                      style: TextStyle(fontSize: 11.5, color: AppTheme.muted),
-                    ),
-                  ]),
-                ),
-            ],
-          ),
-          const SizedBox(height: 9),
-          TrackBar(pct: pct, height: 3),
-        ],
-      ),
-    );
-  }
-
-  static String _trim(double v) =>
-      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 }
 
 /// One note from the dealer's history: when it was written, by whom, and the

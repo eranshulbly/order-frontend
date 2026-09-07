@@ -13,19 +13,9 @@ import '../widgets/common.dart';
 
 /// The pack-and-price order flow, for a catalogue sold in packs at a negotiated rate.
 ///
-/// Deliberately a SEPARATE screen from [CreateOrderFlow] rather than a mode inside it.
-/// The two capture different things and the overlap is smaller than it looks:
-///
-///   * Hero picks a part and a quantity. One number, no packs, no price — a rep there
-///     never quotes a rate, the office bills it.
-///   * Here a rep orders in several pack sizes AT ONCE (2 cases and 3 boxes of the same
-///     product is one line), and then prices every line by choosing a margin — for the
-///     whole order, or per line where the dealer has negotiated one.
-///
-/// Folding both into one widget would mean every quantity control, every total and every
-/// footer growing an `if (pricing)` — and Hero's flow, which is the one that runs all day
-/// for most users, carrying the risk of changes made for this one. They share the models,
-/// the providers and the outbox; nothing else.
+/// A rep orders in several pack sizes AT ONCE (2 cases and 3 boxes of the same product is
+/// one line), and then prices every line by choosing a margin — for the whole order, or
+/// per line where the dealer has negotiated one.
 class CadilaOrderFlow extends ConsumerStatefulWidget {
   const CadilaOrderFlow({super.key, this.presetDealer});
 
@@ -1196,6 +1186,14 @@ class _MarginChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: onTap,
+          // Drop any focused field (the custom-margin box, or a per-line margin
+          // field) on press, not on release. With the keyboard up, Android spends
+          // the first tap dismissing it and never delivers it to onTap — the
+          // "first tap does nothing, second one works" the reps hit. Unfocusing on
+          // tap-DOWN starts the dismissal early so the release still lands here;
+          // these chips sit at the top of the list, above the keyboard, so nothing
+          // shifts under the finger. A no-op when no field is focused.
+          onTapDown: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           borderRadius: BorderRadius.circular(10),
           child: Container(
             height: 38,
@@ -1229,7 +1227,7 @@ class _Stepper extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Explicit size rather than the shared default: AppTheme.eyebrow() is used
-        // across the app, including Hero's screens, so it must not shrink here.
+        // across the app, so it must not shrink here.
         Text(label, style: AppTheme.eyebrow(size: 9.5)),
         const SizedBox(height: 5),
         Container(

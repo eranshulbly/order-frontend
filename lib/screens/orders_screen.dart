@@ -11,7 +11,7 @@ import '../widgets/common.dart';
 import 'edit_order_sheet.dart';
 import 'edit_photo_order_sheet.dart';
 import 'photo_order_flow.dart';
-import 'pick_products_flow.dart';
+import 'cadila_order_flow.dart';
 
 class OrdersScreen extends ConsumerWidget {
   const OrdersScreen({super.key});
@@ -447,9 +447,9 @@ void openNewOrder(BuildContext context, WidgetRef ref, {Dealer? presetDealer}) {
             subtitle: const Text('Build the order from the product list'),
             onTap: () {
               // Same "loaded and empty" test as for dealers above: while the
-              // catalog is still loading we open the flow anyway, because
-              // CreateOrderFlow shows a spinner and a retry on failure. Only a
-              // catalog we know to be empty is worth refusing on.
+              // catalog is still loading we open the flow anyway, because the
+              // order flow shows a spinner and a retry on failure. Only a catalog
+              // we know to be empty is worth refusing on.
               final skusAsync = ref.read(skusProvider);
               final loadedEmpty = skusAsync.hasValue &&
                   !(skusAsync.value ?? const <Sku>[]).any((s) => s.isActive);
@@ -458,12 +458,7 @@ void openNewOrder(BuildContext context, WidgetRef ref, {Dealer? presetDealer}) {
                 showSnack(context, 'Add a product first', isError: true);
                 return;
               }
-              // Which flow this becomes is decided inside PickProductsFlow, which
-              // can WAIT for the company grant to load. Deciding here with a
-              // `read` handed a Cadila rep the standard flow whenever the
-              // companies call had not finished — which, on the check-in path,
-              // was always.
-              go(PickProductsFlow(presetDealer: presetDealer));
+              go(CadilaOrderFlow(presetDealer: presetDealer));
             },
           ),
           const SizedBox(height: 8),

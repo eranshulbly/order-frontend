@@ -85,16 +85,6 @@ class AppTheme {
         color: color,
       );
 
-  /// Achievement colouring, shared by every progress figure, bar and row in the
-  /// app: under 60% of target is a problem, 60–89% needs watching, 90%+ is fine.
-  /// A null percentage (no target set) stays neutral rather than alarming.
-  static Color pctColor(double? pct) {
-    if (pct == null) return faint;
-    if (pct >= 90) return ok;
-    if (pct >= 60) return watch;
-    return bad;
-  }
-
   static ThemeData build() {
     final scheme = ColorScheme.fromSeed(
       seedColor: teal,

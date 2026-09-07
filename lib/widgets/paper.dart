@@ -61,28 +61,6 @@ class PaperList extends StatelessWidget {
   }
 }
 
-/// The achievement bar. [pct] null (no target) leaves an empty track rather than
-/// a full or zero bar, since neither would be true.
-class TrackBar extends StatelessWidget {
-  const TrackBar({super.key, required this.pct, this.height = 5});
-  final double? pct;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final frac = pct == null ? 0.0 : (pct! / 100).clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(height / 2),
-      child: LinearProgressIndicator(
-        value: frac,
-        minHeight: height,
-        backgroundColor: AppTheme.ruleSoft,
-        valueColor: AlwaysStoppedAnimation(AppTheme.pctColor(pct)),
-      ),
-    );
-  }
-}
-
 /// A tinted uppercase chip.
 class Pill extends StatelessWidget {
   const Pill(this.text, {super.key, this.bg = AppTheme.tealBg, this.fg = AppTheme.teal});
